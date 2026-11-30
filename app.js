@@ -10,6 +10,8 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const TH_M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   const be = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${+m[3]} ${TH_M[+m[2] - 1]} ${String(+m[1] + 543).slice(2)}` : '—'; };
+  /** ช่วงวันแบบสั้น: เดือนเดียวกัน → "3–28 พ.ย. 69" */
+  const shortRange = (a, b) => { const x = String(a || '').split('-'), y = String(b || '').split('-'); if (x.length === 3 && y.length === 3 && x[0] === y[0] && x[1] === y[1]) return `${+x[2]}–${+y[2]} ${TH_M[+x[1] - 1]} ${String(+x[0] + 543).slice(2)}`; return range(a, b); };
   const range = (a, b) => (a && b && a !== b) ? `${be(a)} – ${be(b)}` : be(a || b);
   const optText = (list, v) => { const o = (list || []).find(x => x.value === v); return o ? o.text : (v || ''); };
   const options = (list, sel, blank) => (blank != null ? `<option value="">${esc(blank)}</option>` : '') +
@@ -453,14 +455,18 @@
   // ------------------------------------------------------------ เพิ่ม/แก้เคส
   PAGES.case = async function (p) {
     await dash();
+    if (p.block && !blockById(p.block)) await fetchDash();
     fillAdvisorList();
     await lib('icd.js');
     const blocks = activeBlocks();
-    const editing = p.id ? S.dash.cases.find(c => c.caseId === p.id) : null;
-    if (p.id && !editing) throw new Error('ไม่พบเคส');
+    // เคสที่เพิ่งบันทึกในแชท (ส่งรูป/พิมพ์) ยังไม่อยู่ในข้อมูลที่จำไว้ในเครื่อง → ดึงใหม่จากเซิร์ฟเวอร์ก่อนบอกว่าไม่พบ
+    let editing = p.id ? S.dash.cases.find(c => c.caseId === p.id) : null;
+    if (p.id && !editing) { await fetchDash(); editing = S.dash.cases.find(c => c.caseId === p.id) || null; }
+    if (p.id && !editing) throw new Error('ไม่พบเคสนี้ (อาจถูกลบไปแล้ว)');
     // เปิดจากปุ่ม "แก้ไข" บนการ์ดอ่านเคสจากรูป EMR
     let draft = null;
     if (p.draft && !editing) draft = await api('getEmrDraft', { draftId: p.draft });
+    if (draft && draft.blockId && !blockById(draft.blockId)) await fetchDash();
     if (!blocks.length && !editing) {
       app.onclick = null;
       app.innerHTML = `<div class="card empty"><div class="ic"><i class="fas fa-layer-group"></i></div><b>ต้องสร้างบล็อกก่อนเพิ่มเคส</b><div class="btns"><button class="btn" id="gb"><i class="fas fa-sliders"></i> สร้างบล็อก</button></div></div>`;
@@ -594,6 +600,7 @@
   // ------------------------------------------------------------ รายการเคส
   PAGES.cases = async function (p) {
     await dash();
+    if (p.block && !blockById(p.block)) await fetchDash();   // บล็อกที่เพิ่งสร้างในแชท
     const d = S.dash;
     const blocks = d.blocks.slice().reverse();
     let bid = p.block || (activeBlocks()[0] || {}).blockId || '';
@@ -658,6 +665,7 @@
     await dash();
     if (p.o && !S.dash.orders.some(x => x.orderId === p.o)) await loadDash();
     if (p.o) return payView(p.o);
+    if (p.block && !blockById(p.block)) await fetchDash();
     const d = S.dash;
     const blocks = activeBlocks().filter(b => d.cases.some(c => c.blockId === b.blockId && c.status === 'open'));
     if (!blocks.length) { app.onclick = null; app.innerHTML = '<div class="card empty"><div class="ic"><i class="fas fa-inbox"></i></div><b>ยังไม่มีเคสที่รอสั่งกรอก</b><span class="small">เพิ่มเคสก่อน แล้วค่อยกลับมาสั่ง</span></div>'; return; }
@@ -975,41 +983,71 @@
     $('#title').textContent = o.orderId;
     const st = o.status;
     const btn = (id, cls, t) => `<button class="btn ${cls}" id="${id}">${t}</button>`;
+    const stage = { pending_slip: 1, slip_review: 1, paid: 2, in_progress: 3, done: 4 }[st] || 0;
+    const free = o.promo === 'free1';
+    const name = u.fullName || u.displayName || o.userId;
+    const info = (ic, label, v) => v ? `<div class="od-row"><i class="fas fa-${ic}"></i><span>${label}</span><b>${v}</b></div>` : '';
+    const steps = ['สั่งงาน', 'ชำระเงิน', 'กรอก', 'เสร็จ'];
     app.onclick = null;
     app.innerHTML = `
-      <div class="card"><div class="between"><div><b>${esc(u.fullName || u.displayName || o.userId)}</b><div class="muted">ปี ${esc(u.year)} · ${esc(u.studentId || '—')}</div></div>
-        <span class="badge ${STATUS_BADGE[st] || ''}">${esc(o.statusText)}</span></div>
-        <div class="list-item"><b>${esc(b.course)}</b> ${esc(b.courseName)}<div class="muted small">rotation ${range(b.rotStart, b.rotEnd)} · ${esc(optText(O.site, b.site))} · ${esc(b.setting)} · log book ${b.logBook === '1' ? 'เก็บ' : 'ไม่เก็บ'} · EPA ${b.epa === '1' ? 'เก็บ' : 'ไม่เก็บ'}</div></div>
-        <div class="muted small">${o.caseCount} เคส · ${Number(o.amount) || 0} บาท · สร้าง ${esc(o.createdAt)}${o.slipAt ? ' · สลิป ' + esc(o.slipAt) : ''}${o.approvedBy ? ' · อนุมัติโดย ' + esc(o.approvedBy) : ''}${o.assignee ? ' · ผู้รับงาน ' + esc(o.assignee) : ''}</div>
-        ${o.note ? `<div class="box warnbox"><i class="fas fa-circle-exclamation"></i><div>${esc(o.note)}</div></div>` : ''}</div>
+      <section class="od-hero${st === 'cancelled' ? ' off' : ''}">
+        <div class="od-top"><span class="mono">${esc(o.orderId)}</span><span class="od-st">${esc(o.statusText)}</span></div>
+        <div class="od-user"><span class="uav lg">${initial(name)}</span><div><b>${esc(name)}</b><span>ปี ${esc(u.year || '—')} · รหัส ${esc(u.studentId || '—')}</span></div></div>
+        <div class="od-course"><b>${esc(b.course || '')}</b> ${esc(b.courseName || '')}</div>
+        <div class="od-nums">
+          <div><b>${o.caseCount}</b><span>เคส</span></div>
+          <div><b>${free ? 'ฟรี' : (Number(o.amount) || 0).toLocaleString()}</b><span>${free ? 'โปร' : 'บาท'}</span></div>
+          <div><b>${esc(shortRange(b.rotStart, b.rotEnd))}</b><span>วันวน</span></div>
+        </div>
+        ${st !== 'cancelled' ? `<div class="od-track">${steps.map((t, i) => `<div class="${i < stage ? 'on' : ''}${i === stage - 1 ? ' cur' : ''}"><i></i><span>${t}</span></div>`).join('')}</div>` : ''}
+      </section>
+      ${o.note ? `<div class="box warnbox"><i class="fas fa-circle-exclamation"></i><div>${esc(o.note)}</div></div>` : ''}
 
       ${o.slipFileId ? `<div class="card slip"><div class="between"><b>สลิป</b>${d.slip ? '' : '<button class="btn sm light" id="loadSlip">ดูสลิป</button>'}</div>
         ${o.slipCheck && o.slipCheck !== 'checking' ? `<div class="box ${o.slipCheck === 'pass' ? 'okbox' : 'warnbox'} small"><i class="fas fa-${o.slipCheck === 'pass' ? 'circle-check' : 'triangle-exclamation'}"></i><div><b>ตรวจอัตโนมัติ: ${esc({ pass: 'ผ่าน', flag: 'ต้องตรวจ', retry: 'รอธนาคาร ตรวจซ้ำอัตโนมัติ', noqr: 'ไม่พบ QR', manual: 'ตรวจอัตโนมัติไม่ได้' }[o.slipCheck] || o.slipCheck)}</b>${o.slipCheckNote ? '<br>' + esc(o.slipCheckNote) : ''}</div></div>` : ''}
         <div id="slipBox">${d.slip ? `<img src="${d.slip}" alt="slip" style="margin-top:8px">` : ''}</div></div>` : ''}
 
-      <div class="card"><b>ดำเนินการ</b><div class="btns">
-        ${st === 'slip_review' ? btn('approve', '', '<i class="fas fa-circle-check"></i> สลิปถูกต้อง') + btn('reject', 'danger', '<i class="fas fa-xmark"></i> ไม่ผ่าน') : ''}
-        ${st === 'pending_slip' ? btn('approve', 'ghost', 'อนุมัติโดยไม่มีสลิป') : ''}
-        ${st === 'paid' ? btn('claim', '', '<i class="fas fa-hand"></i> รับงานนี้') : ''}
-        ${st === 'paid' || st === 'in_progress' ? btn('done', 'green', '<i class="fas fa-check-double"></i> กรอกเสร็จแล้ว (ปิดงาน)') : ''}
-        ${st === 'in_progress' ? btn('release', 'ghost', '<i class="fas fa-rotate-left"></i> ปล่อยงาน') : ''}
-      </div></div>
+      ${['slip_review', 'pending_slip', 'paid', 'in_progress'].indexOf(st) >= 0 ? `<div class="card od-act">
+        ${st === 'slip_review' ? `<div class="od-act-h">ตรวจสลิปแล้วเลือก</div><div class="btns two">${btn('approve', '', '<i class="fas fa-circle-check"></i> สลิปถูกต้อง')}${btn('reject', 'danger', '<i class="fas fa-xmark"></i> ไม่ผ่าน')}</div>` : ''}
+        ${st === 'pending_slip' ? `<div class="od-act-h">รอผู้ใช้โอนเงิน</div><div class="btns">${btn('approve', 'ghost', 'อนุมัติโดยไม่มีสลิป')}</div>` : ''}
+        ${st === 'paid' ? `<div class="od-act-h">${o.assignee ? 'ผู้รับงาน ' + esc(o.assignee) : 'ยังไม่มีคนรับงาน'}</div><button class="btn block big-btn" id="claim"><i class="fas fa-hand"></i> รับงานนี้</button>` : ''}
+        ${st === 'in_progress' ? `<div class="od-act-h"><i class="fas fa-user-check"></i> ${esc(o.assignee || '—')} กำลังกรอก</div>` : ''}
+        ${st === 'paid' || st === 'in_progress' ? `<div class="btns two">${btn('done', 'green', '<i class="fas fa-check-double"></i> กรอกเสร็จแล้ว')}${st === 'in_progress' ? btn('release', 'ghost', '<i class="fas fa-rotate-left"></i> ปล่อยงาน') : ''}</div>` : ''}
+      </div>` : ''}
 
-      ${st === 'paid' || st === 'in_progress' ? `<div class="card"><b>ไฟล์และบัญชี</b>
-        <div class="btns">${btn('dl', '', '<i class="fas fa-file-arrow-down"></i> ดาวน์โหลด CSV')}${btn('copy', 'light', '<i class="fas fa-copy"></i> คัดลอก CSV')}</div>
-        <div class="btns">${d.hasCred ? btn('cred', 'wine', '<i class="fas fa-key"></i> แสดงบัญชี SMART') : '<span class="muted">ไม่มีข้อมูลบัญชี</span>'}</div><div id="credBox"></div>
-        <div class="box infobox small"><i class="fas fa-list-check"></i><div><b>ขั้นตอนกรอก</b><ol class="steps"><li>เปิด Chrome profile สำหรับลูกค้า แล้ว login SMART ด้วยบัญชีด้านบน</li><li>เปิดเมนู "บันทึกผู้ป่วยใน/ผู้ป่วยนอก"</li><li>Autofill StupidMED: นำเข้า CSV, ตรวจ, รันออโต้</li><li>ตรวจในตาราง SMART ว่าครบ แล้ว logout และกด "กรอกเสร็จแล้ว"</li></ol></div></div></div>` : ''}
+      ${st === 'paid' || st === 'in_progress' ? `<div class="card"><div class="od-h"><i class="fas fa-file-csv"></i> ไฟล์และบัญชี SMART</div>
+        <div class="btns two">${btn('dl', '', '<i class="fas fa-file-arrow-down"></i> ดาวน์โหลด CSV')}${btn('copy', 'light', '<i class="fas fa-copy"></i> คัดลอก CSV')}</div>
+        <div class="btns">${d.hasCred ? btn('cred', 'wine', '<i class="fas fa-key"></i> แสดงบัญชี SMART') : '<span class="muted">ผู้ใช้ยังไม่ได้ใส่บัญชี SMART</span>'}</div><div id="credBox"></div>
+        <details class="od-steps"><summary><i class="fas fa-list-check"></i> ขั้นตอนกรอก</summary><ol class="steps"><li>เปิด Chrome profile สำหรับลูกค้า แล้ว login SMART ด้วยบัญชีด้านบน</li><li>เปิดเมนู "บันทึกผู้ป่วยใน/ผู้ป่วยนอก"</li><li>Autofill StupidMED: นำเข้า CSV, ตรวจ, รันออโต้</li><li>ตรวจในตาราง SMART ว่าครบ แล้ว logout และกด "กรอกเสร็จแล้ว"</li></ol></details></div>` : ''}
 
-      <div class="card"><b>เคส (${d.cases.length})</b>
-        <table class="cases"><tr><th>#</th><th>HN / วันที่</th><th>Dx / ICD</th><th>อาจารย์</th></tr>
-        ${d.cases.map((c, i) => `<tr><td>${i + 1}</td><td><b>${esc(c.hn)}</b><br><span class="muted">${esc(c.ptType === 'ผู้ป่วยนอก' ? 'OPD' : c.ptType === 'ผู้ป่วยใน' ? 'IPD' : 'ไม่ระบุ')} ${range(c.careStart, c.careEnd)}</span></td>
-          <td>${esc(c.diagnosis)}<br><span class="mono muted">${esc(c.icd10)} · กลุ่ม ${esc(c.diseaseGroup)}</span>${c.missing.length ? `<div class="miss">ขาด: ${esc(c.missing.join(', '))}</div>` : ''}</td>
-          <td class="small">${esc(c.advisor || b.advisor)}</td></tr>`).join('')}</table></div>
-      ${st !== 'done' && st !== 'cancelled' ? `<button class="btn danger block" id="cancel"><i class="fas fa-ban"></i> ยกเลิกงาน (คืนเคสให้ผู้ใช้)</button>` : ''}
-      <button class="btn light block" id="toUser"><i class="fas fa-user-gear"></i> จัดการบล็อก/เคส/งานทั้งหมดของผู้ใช้คนนี้</button>
-      ${(st === 'done' || st === 'cancelled') ? `<button class="btn ghost block" id="delOrder"><i class="fas fa-trash-can"></i> ลบงานนี้ออกจากรายการ</button>` : ''}
-      ${(st === 'done' || st === 'cancelled') && b.blockId ? `<button class="btn danger block" id="delBlock"><i class="fas fa-trash"></i> ลบบล็อก ${esc(b.course)} ของผู้ใช้ (รวมเคสทั้งหมด)</button>
-        <div class="hint">ลบข้อมูลเคส (HN, Dx) ของบล็อกนี้ออกจากระบบ ระบบจะแจ้งผู้ใช้ในแชท ประวัติงานยังอยู่</div>` : ''}`;
+      <div class="card"><div class="od-h"><i class="fas fa-layer-group"></i> บล็อก</div>
+        ${info('location-dot', 'สถานที่', esc(optText(O.site, b.site) || ''))}
+        ${info('stethoscope', 'Setting', esc(b.setting || ''))}
+        ${info('user-doctor', 'อาจารย์', esc(b.advisor || 'ไม่ระบุ'))}
+        ${info('book', 'Log book / EPA', (b.logBook === '1' ? 'เก็บ' : 'ไม่เก็บ') + ' / ' + (b.epa === '1' ? 'เก็บ' : 'ไม่เก็บ'))}
+        ${info('clock', 'สร้างงาน', esc(o.createdAt || ''))}
+        ${info('receipt', 'ส่งสลิป', esc(o.slipAt || ''))}
+        ${info('circle-check', 'อนุมัติโดย', esc(o.approvedBy || ''))}
+        ${info('user-check', 'ผู้รับงาน', esc(o.assignee || ''))}
+      </div>
+
+      <div class="card flush"><div class="od-h pad"><i class="fas fa-notes-medical"></i> เคส <span class="count">${d.cases.length}</span></div>
+        ${d.cases.map((c, i) => `<div class="od-case">
+          <span class="od-n">${i + 1}</span>
+          <div class="od-cb">
+            <div class="od-c1"><b class="mono">HN ${esc(c.hn)}</b><span class="tag ${c.ptType === 'ผู้ป่วยนอก' ? 'amber' : c.ptType === 'ผู้ป่วยใน' ? 'blue' : 'gray'}">${ptShort(c)}</span><span class="muted small">${range(c.careStart, c.careEnd)}</span></div>
+            <div class="od-dx">${esc(c.diagnosis || 'ไม่มี Dx')}</div>
+            <div class="od-c3"><span class="mono">${esc(c.icd10 || '—')}</span> · กลุ่ม ${esc(c.diseaseGroup || '—')}${c.advisor && c.advisor !== b.advisor ? ' · ' + esc(c.advisor) : ''}</div>
+            ${c.missing.length ? `<div class="miss">ขาด: ${esc(c.missing.join(', '))}</div>` : ''}
+          </div></div>`).join('')}
+      </div>
+
+      <div class="card flush od-more">
+        <button class="od-li" id="toUser"><i class="fas fa-user-gear"></i><span>จัดการบล็อก/เคส/งานทั้งหมดของผู้ใช้คนนี้</span><i class="fas fa-chevron-right chev"></i></button>
+        ${st !== 'done' && st !== 'cancelled' ? `<button class="od-li danger" id="cancel"><i class="fas fa-ban"></i><span>ยกเลิกงาน (คืนเคสให้ผู้ใช้)</span><i class="fas fa-chevron-right chev"></i></button>` : ''}
+        ${(st === 'done' || st === 'cancelled') ? `<button class="od-li" id="delOrder"><i class="fas fa-trash-can"></i><span>ลบงานนี้ออกจากรายการ</span><i class="fas fa-chevron-right chev"></i></button>` : ''}
+        ${(st === 'done' || st === 'cancelled') && b.blockId ? `<button class="od-li danger" id="delBlock"><i class="fas fa-trash"></i><span>ลบบล็อก ${esc(b.course)} ของผู้ใช้ (รวมเคสทั้งหมด)<small>ลบ HN/Dx ออกจากระบบ แจ้งผู้ใช้ในแชท ประวัติงานยังอยู่</small></span><i class="fas fa-chevron-right chev"></i></button>` : ''}
+      </div>`;
 
     const act = (id, fn) => { const n = $('#' + id); if (n) n.onclick = async () => { try { n.disabled = true; await fn(); } catch (err) { toast(err.message, true); n.disabled = false; } }; };
     const reload = () => { Object.keys(AC).forEach(k => delete AC[k]); go('admin', { o: orderId }, true); };
