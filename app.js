@@ -119,7 +119,7 @@
 
   // กฎความครบ — ต้องตรงกับ missing_() ใน Code.gs
   const BLOCK_REQ = { course: 'รายวิชา', rotStart: 'วันเริ่ม rotation', rotEnd: 'วันจบ rotation', site: 'สถานที่' };
-  const CASE_REQ = { ptType: 'ประเภทผู้ป่วย', hn: 'HN', careStart: 'วันเริ่มดูแล', careEnd: 'วันสิ้นสุดดูแล', diagnosis: 'Diagnosis', icd10: 'ICD-10', diseaseGroup: 'กลุ่มโรค', setting: 'Clinical setting', category: 'Category', complexity: 'Complexity', advisor: 'อาจารย์', detail: 'รายละเอียด' };
+  const CASE_REQ = { ptType: 'ประเภทผู้ป่วย', hn: 'HN', careStart: 'วันเริ่มดูแล', careEnd: 'วันที่ D/C', diagnosis: 'Diagnosis', icd10: 'ICD-10', diseaseGroup: 'กลุ่มโรค', setting: 'Clinical setting', category: 'Category', complexity: 'Complexity', advisor: 'อาจารย์', detail: 'รายละเอียด' };
   function missing(c, b) {
     const out = [];
     Object.keys(BLOCK_REQ).forEach(k => { if (!b[k]) out.push(BLOCK_REQ[k] + ' (บล็อก)'); });
@@ -279,7 +279,7 @@
       ${orders.length > 1 ? `<details><summary>งานก่อนหน้า (${orders.length - 1})</summary>${orders.slice(1, 6).map(o => `<button class="order-row sm" data-pay="${esc(o.orderId)}"><div><b class="mono">${esc(o.orderId)}</b> <span class="muted small">${esc((blockById(o.blockId) || {}).course || '')} · ${o.caseCount} เคส</span></div><span class="badge ${STATUS_BADGE[o.status] || ''}">${esc(o.statusText)}</span></button>`).join('')}</details>` : ''}</section>` : '';
 
     // ---- บล็อก
-    const PAL = ['#d6eaf8', '#fadbd8', '#fcf3cf', '#d5f5e3', '#c9b6e4', '#9fdad7', '#f6b28e', '#b3c7f9'];
+    const PAL = ['#d2f0e7', '#ffe0cf', '#fcefc7', '#bfeadd', '#e2e8e6', '#9fe3d1', '#ffc4a8', '#d8efe9'];
     const pal = str => PAL[[...String(str)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % PAL.length];
     const brow = b => {
       const x = blockStats(b), pct = x.all ? Math.round(x.filled / x.all * 100) : 0;
@@ -481,7 +481,7 @@
         <div class="seg" id="pt">${O.ptType.map(o => `<button type="button" data-v="${esc(o.value)}" class="${o.value === ptType ? 'on' : ''}">${esc(o.text)}</button>`).join('')}</div>
         <label>HN <span class="req">*</span></label><input id="hn" value="${esc(v.hn)}" autocomplete="off" placeholder="เลข HN">
         <div class="row"><div><label>วันเริ่มดูแล <span class="req">*</span></label><input type="date" id="careStart" value="${esc(v.careStart)}"></div>
-          <div><label>วันสิ้นสุดดูแล <span class="req">*</span></label><input type="date" id="careEnd" value="${esc(v.careEnd)}"></div></div>
+          <div><label>วันที่ D/C <span class="req">*</span></label><input type="date" id="careEnd" value="${esc(v.careEnd)}"></div></div>
       </div>
       <div class="card">
         <label>Diagnosis <span class="req">*</span></label><textarea id="dx" placeholder="เช่น Acute appendicitis s/p appendectomy">${esc(v.diagnosis)}</textarea>
@@ -595,7 +595,7 @@
     let filt = p.f || 'all', q = '', built = false;
     const FILTERS = [['all', 'ทั้งหมด'], ['bad', 'ไม่ครบ'], ['ready', 'พร้อมสั่ง'], ['ordered', 'สั่งแล้ว'], ['filled', 'กรอกแล้ว']];
     const kind = c => c.status === 'filled' ? 'filled' : c.status === 'ordered' ? 'ordered' : c.missing.length ? 'bad' : 'ready';
-    const pt = c => c.ptType === 'ผู้ป่วยนอก' ? '<span class="tag amber">OPD</span>' : '<span class="tag blue">IPD</span>';
+    const pt = c => c.ptType === 'ผู้ป่วยนอก' ? '<span class="tag amber">OPD</span>' : c.ptType === 'ผู้ป่วยใน' ? '<span class="tag blue">IPD</span>' : '<span class="tag gray">ไม่ระบุ</span>';
     function row(c) {
       const k = kind(c);
       if (k === 'filled') return `<button class="crow filled" data-id="${c.caseId}"><span class="crow-ok"><i class="fas fa-check"></i></span>
@@ -831,7 +831,7 @@
 
       <div class="card"><b>เคส (${d.cases.length})</b>
         <table class="cases"><tr><th>#</th><th>HN / วันที่</th><th>Dx / ICD</th><th>อาจารย์</th></tr>
-        ${d.cases.map((c, i) => `<tr><td>${i + 1}</td><td><b>${esc(c.hn)}</b><br><span class="muted">${esc(c.ptType === 'ผู้ป่วยนอก' ? 'OPD' : 'IPD')} ${range(c.careStart, c.careEnd)}</span></td>
+        ${d.cases.map((c, i) => `<tr><td>${i + 1}</td><td><b>${esc(c.hn)}</b><br><span class="muted">${esc(c.ptType === 'ผู้ป่วยนอก' ? 'OPD' : c.ptType === 'ผู้ป่วยใน' ? 'IPD' : 'ไม่ระบุ')} ${range(c.careStart, c.careEnd)}</span></td>
           <td>${esc(c.diagnosis)}<br><span class="mono muted">${esc(c.icd10)} · กลุ่ม ${esc(c.diseaseGroup)}</span>${c.missing.length ? `<div class="miss">ขาด: ${esc(c.missing.join(', '))}</div>` : ''}</td>
           <td class="small">${esc(c.advisor || b.advisor)}</td></tr>`).join('')}</table></div>
       ${st !== 'done' && st !== 'cancelled' ? `<button class="btn danger block" id="cancel"><i class="fas fa-ban"></i> ยกเลิกงาน (คืนเคสให้ผู้ใช้)</button>` : ''}
