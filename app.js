@@ -373,7 +373,8 @@
       <label class="check"><input type="checkbox" id="logBook"${v.logBook === '1' ? ' checked' : ''}> เก็บ log book</label>
       <label class="check"><input type="checkbox" id="epa"${v.epa === '1' ? ' checked' : ''}> เก็บ EPA</label>
     </div>
-    ${b ? `<button class="btn ghost block" id="arch"><i class="fas fa-box-archive"></i> ${b.archived === '1' ? 'นำบล็อกกลับมาใช้' : 'เก็บบล็อกนี้ (จบ rotation แล้ว)'}</button>` : ''}`;
+    ${b ? `<button class="btn ghost block" id="arch"><i class="fas fa-box-archive"></i> ${b.archived === '1' ? 'นำบล็อกกลับมาใช้' : 'เก็บบล็อกนี้ (จบ rotation แล้ว)'}</button>
+      <button class="btn danger block" id="delBlock"><i class="fas fa-trash"></i> ลบบล็อกนี้และเคสทั้งหมด</button>` : ''}`;
     let settingAuto = !v.setting;
     $('#course').onchange = () => {
       const val = $('#course').value;
@@ -386,6 +387,16 @@
     if ($('#arch')) $('#arch').onclick = async () => {
       try { const nb = await api('archiveBlock', { blockId: b.blockId, archived: b.archived !== '1' }); patchDash(d => upsert(d.blocks, 'blockId', nb)); toast('เรียบร้อย'); go('home', {}, true); }
       catch (err) { toast(err.message, true); }
+    };
+    if ($('#delBlock')) $('#delBlock').onclick = async e => {
+      const n = S.dash.cases.filter(c => c.blockId === b.blockId).length;
+      if (!confirm(`ลบบล็อก ${b.course} ${b.courseName || ''} และเคสทั้งหมด ${n} เคส?\nลบแล้วกู้คืนไม่ได้`)) return;
+      busy(e.target, true);
+      try {
+        const r = await api('deleteBlock', { blockId: b.blockId });
+        patchDash(d => { d.blocks = d.blocks.filter(x => x.blockId !== b.blockId); d.cases = d.cases.filter(c => c.blockId !== b.blockId); });
+        toast(`ลบบล็อกแล้ว (${r.cases} เคส)`); go('home', {}, true);
+      } catch (err) { busy(e.target, false); toast(err.message, true); }
     };
     bottom(`<button class="btn" id="save">บันทึกบล็อก</button>`);
     $('#save').onclick = async e => {
@@ -796,7 +807,9 @@
         ${d.cases.map((c, i) => `<tr><td>${i + 1}</td><td><b>${esc(c.hn)}</b><br><span class="muted">${esc(c.ptType === 'ผู้ป่วยนอก' ? 'OPD' : 'IPD')} ${range(c.careStart, c.careEnd)}</span></td>
           <td>${esc(c.diagnosis)}<br><span class="mono muted">${esc(c.icd10)} · กลุ่ม ${esc(c.diseaseGroup)}</span>${c.missing.length ? `<div class="miss">ขาด: ${esc(c.missing.join(', '))}</div>` : ''}</td>
           <td class="small">${esc(c.advisor || b.advisor)}</td></tr>`).join('')}</table></div>
-      ${st !== 'done' && st !== 'cancelled' ? `<button class="btn danger block" id="cancel"><i class="fas fa-ban"></i> ยกเลิกงาน (คืนเคสให้ผู้ใช้)</button>` : ''}`;
+      ${st !== 'done' && st !== 'cancelled' ? `<button class="btn danger block" id="cancel"><i class="fas fa-ban"></i> ยกเลิกงาน (คืนเคสให้ผู้ใช้)</button>` : ''}
+      ${(st === 'done' || st === 'cancelled') && b.blockId ? `<button class="btn danger block" id="delBlock"><i class="fas fa-trash"></i> ลบบล็อก ${esc(b.course)} ของผู้ใช้ (รวมเคสทั้งหมด)</button>
+        <div class="hint">ลบข้อมูลเคส (HN, Dx) ของบล็อกนี้ออกจากระบบ ระบบจะแจ้งผู้ใช้ในแชท ประวัติงานยังอยู่</div>` : ''}`;
 
     const act = (id, fn) => { const n = $('#' + id); if (n) n.onclick = async () => { try { n.disabled = true; await fn(); } catch (err) { toast(err.message, true); n.disabled = false; } }; };
     const reload = () => { Object.keys(AC).forEach(k => delete AC[k]); go('admin', { o: orderId }, true); };
@@ -806,6 +819,11 @@
     act('claim', async () => { await api('adminClaim', { orderId }); toast('รับงานแล้ว'); reload(); });
     act('release', async () => { await api('adminRelease', { orderId }); reload(); });
     act('done', async () => { const note = prompt('ปิดงาน — หมายเหตุถึงผู้ใช้ (เว้นว่างได้)', ''); if (note == null) throw new Error('ยกเลิก'); await api('adminDone', { orderId, note }); toast('ปิดงานแล้ว ลบบัญชีแล้ว'); reload(); });
+    act('delBlock', async () => {
+      if (!confirm(`ลบบล็อก ${b.course} ${b.courseName || ''} ของ ${u.fullName || u.displayName || ''} และเคสทั้งหมด?\nลบแล้วกู้คืนไม่ได้`)) throw new Error('ยกเลิก');
+      const r = await api('adminDeleteBlock', { blockId: b.blockId });
+      toast(`ลบแล้ว (${r.cases} เคส) แจ้งผู้ใช้แล้ว`); reload();
+    });
     act('cancel', async () => { const note = prompt('เหตุผลที่ยกเลิก (ส่งให้ผู้ใช้)', ''); if (note == null) throw new Error('ยกเลิก'); await api('adminCancel', { orderId, note }); toast('ยกเลิกแล้ว'); reload(); });
     act('dl', async () => {
       const url = URL.createObjectURL(new Blob([d.csv], { type: 'text/csv;charset=utf-8' }));
