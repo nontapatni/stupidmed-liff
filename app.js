@@ -260,6 +260,7 @@
     if (noHn.length) todo.push({ cls: 'red', t: `${noHn.length} เคสยังไม่มี HN`, sub: 'พิมพ์ HN ในแชท หรือแตะเพื่อแก้', tag: 'ด่วน', attr: noHn.length === 1 ? `data-case="${noHn[0].caseId}"` : `data-list="${noHn[0].blockId}"` });
     const otherBad = badAll.filter(c => c.hn);
     if (otherBad.length) todo.push({ cls: 'amber', t: `${otherBad.length} เคสข้อมูลไม่ครบ`, sub: 'ขาด ' + [...new Set(otherBad.flatMap(c => c.missing))].slice(0, 3).join(', '), tag: 'แก้', attr: otherBad.length === 1 ? `data-case="${otherBad[0].caseId}"` : `data-list="${otherBad[0].blockId}"` });
+    if (S.me.smart && !S.me.smart.has) todo.push({ cls: 'amber', t: 'ใส่บัญชี SMART', sub: 'ครั้งเดียว ใช้ทุกครั้งที่สั่งกรอก', tag: 'ตั้งค่า', attr: 'data-go="register"' });
     d.orders.filter(o => o.status === 'pending_slip').forEach(o => todo.push({ cls: 'amber', t: `ชำระเงินงาน ${esc(o.orderId)}`, sub: `${o.caseCount} เคส${Number(o.amount) ? ' · ' + o.amount + ' บาท' : ''} · ส่งสลิปในแชทได้เลย`, tag: 'รอสลิป', attr: `data-pay="${esc(o.orderId)}"` }));
     blocks.forEach(b => { const r = blockStats(b).ready; if (r) todo.push({ cls: 'blue', t: `${r} เคสพร้อมสั่งกรอก`, sub: `${esc(b.course)} · ส่งให้ทีมงานกรอก SMART`, tag: 'แนะนำ', attr: `data-order="${b.blockId}"` }); });
     const todoHtml = todo.length ? `<section class="card flush"><div class="sec-h pad"><h3>ต้องทำ <span class="count">${todo.length}</span></h3></div>
@@ -313,25 +314,52 @@
   };
 
   // ------------------------------------------------------------ ลงทะเบียน
-  PAGES.register = async function () {
+  PAGES.register = async function (p) {
     const u = S.me.user || {};
+    const sm = S.me.smart || { has: false, user: '' };
+    const isNew = !S.me.user;
     app.onclick = null;
     app.innerHTML = `<div class="card">
       <div class="muted">ข้อมูลนี้ใช้ให้ทีมงานรู้ว่าเคสเป็นของใคร และเลือกรายวิชาให้ตรงชั้นปี</div>
       <label>ชื่อ-นามสกุล <span class="req">*</span></label><input id="fn" value="${esc(u.fullName || S.me.lineName || '')}">
-      <label>รหัสนิสิต</label><input id="sid" inputmode="numeric" value="${esc(u.studentId || '')}">
+      <label>รหัสนิสิต <span class="req">*</span></label><input id="sid" inputmode="numeric" value="${esc(u.studentId || '')}">
       <label>ชั้นปี <span class="req">*</span></label>
       <div class="seg" id="yr">${['4', '5', '6'].map(y => `<button type="button" data-y="${y}" class="${u.year === y ? 'on' : ''}">ปี ${y}</button>`).join('')}</div>
+    </div>
+    <h2 id="smartH"><i class="fas fa-key"></i> บัญชี SMART</h2>
+    <div class="card">
+      ${!isNew && !sm.has ? '<div class="box warnbox"><i class="fas fa-circle-exclamation"></i><div>ยังไม่ได้ใส่บัญชี SMART — ใส่ครั้งเดียว แล้วสั่งกรอกได้ทุกบล็อกโดยไม่ต้องกรอกอีก</div></div>' : ''}
+      <div class="muted small">ใส่ครั้งเดียว ทีมงานใช้ login เข้า SMART เฉพาะตอนกรอกงานที่คุณสั่งและชำระแล้ว ไม่ต้องกรอกซ้ำทุกครั้งที่สั่ง แก้หรือลบออกได้ทุกเมื่อที่หน้านี้</div>
+      <label>Username <span class="req">*</span></label><input id="su" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(sm.user || '')}">
+      <label>Password ${sm.has ? '' : '<span class="req">*</span>'}</label><div class="row"><input id="sp" type="password" autocomplete="off" placeholder="${sm.has ? 'เว้นว่าง = ใช้รหัสเดิม' : ''}"><button type="button" class="btn sm ghost" id="eye" style="flex:0 0 auto"><i class="fas fa-eye"></i></button></div>
+      ${sm.has ? '' : '<label class="check"><input type="checkbox" id="agree"> ยินยอมให้ทีมงานใช้บัญชีนี้กรอกเคสที่ฉันสั่ง</label>'}
+      ${sm.has ? '<button type="button" class="link" id="delSmart" style="margin-top:10px;color:var(--maroon)"><i class="fas fa-trash"></i> ลบบัญชี SMART ออกจากระบบ</button>' : ''}
     </div>`;
     let year = u.year || '';
     $('#yr').onclick = e => { const b = e.target.closest('button'); if (!b) return; year = b.dataset.y; [...$('#yr').children].forEach(x => x.classList.toggle('on', x === b)); };
-    bottom(`<button class="btn" id="save">บันทึก</button>`);
+    $('#eye').onclick = () => { const i = $('#sp'); i.type = i.type === 'password' ? 'text' : 'password'; $('#eye').innerHTML = i.type === 'password' ? '<i class="fas fa-eye"></i>' : '<i class="fas fa-eye-slash"></i>'; };
+    if ($('#delSmart')) $('#delSmart').onclick = async () => {
+      if (!confirm('ลบบัญชี SMART ออกจากระบบ?\nงานที่ยังไม่เสร็จ ทีมงานจะกรอกไม่ได้จนกว่าจะใส่ใหม่')) return;
+      try { S.me.smart = await api('deleteSmart'); saveCache(); toast('ลบบัญชีแล้ว'); render(); } catch (err) { toast(err.message, true); }
+    };
+    if (p && p.smart) setTimeout(() => { $('#smartH').scrollIntoView({ behavior: 'smooth' }); $('#su').focus(); }, 50);
+    bottom(`<button class="btn" id="save">${isNew ? 'ลงทะเบียน' : 'บันทึก'}</button>`);
     $('#save').onclick = async e => {
+      const su = $('#su').value.trim(), sp = $('#sp').value;
+      if (!$('#sid').value.trim()) return toast('กรอกรหัสนิสิต', true);
+      if (!su) return toast('กรอก username ของ SMART', true);
+      if (!sm.has && !sp) return toast('กรอก password ของ SMART', true);
+      if ($('#agree') && !$('#agree').checked) return toast('ติ๊กยินยอมก่อน', true);
       busy(e.target, true);
       try {
-        S.me.user = await api('register', { fullName: $('#fn').value, studentId: $('#sid').value, year });
+        const r = await api('register', { fullName: $('#fn').value, studentId: $('#sid').value, year, smartUser: su, smartPass: sp, consent: !!($('#agree') ? $('#agree').checked : sm.has) });
+        $('#sp').value = '';
+        S.me.smart = r.smart || { has: true, user: su };
+        delete r.smart;
+        S.me.user = r;
         saveCache(); showWho();
-        toast('บันทึกแล้ว'); go('home', {}, true);
+        toast('บันทึกแล้ว');
+        if (p && p.back === 'order') go('order', p.block ? { block: p.block } : {}, true); else go('home', {}, true);
       } catch (err) { toast(err.message, true); busy(e.target, false); }
     };
   };
@@ -630,15 +658,13 @@
     if (!blocks.length) { app.onclick = null; app.innerHTML = '<div class="card empty"><div class="ic"><i class="fas fa-inbox"></i></div><b>ยังไม่มีเคสที่รอสั่งกรอก</b><span class="small">เพิ่มเคสก่อน แล้วค่อยกลับมาสั่ง</span></div>'; return; }
     let bid = blocks.some(b => b.blockId === p.block) ? p.block : blocks[0].blockId;
     const pay = S.me.pay;
+    const smartHas = !!(S.me.smart && S.me.smart.has);
     app.onclick = null;
     app.innerHTML = `<div class="card"><label>เลือกบล็อก</label><select id="bsel">${blocks.map(b => `<option value="${b.blockId}"${b.blockId === bid ? ' selected' : ''}>${esc(b.course)} ${esc(b.courseName)}</option>`).join('')}</select><div id="sum"></div></div>
-      <h2><i class="fas fa-key"></i> บัญชี SMART</h2>
-      <div class="card">
-        <div class="muted small">ทีมงานใช้บัญชีนี้ login เข้า SMART เพื่อกรอกเคสตามรายการด้านบนเท่านั้น และลบออกจากระบบเมื่องานเสร็จ</div>
-        <label>Username <span class="req">*</span></label><input id="su" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <label>Password <span class="req">*</span></label><div class="row"><input id="sp" type="password" autocomplete="off"><button type="button" class="btn sm ghost" id="eye" style="flex:0 0 auto"><i class="fas fa-eye"></i></button></div>
-        <label class="check"><input type="checkbox" id="agree"> ยินยอมให้ทีมงานใช้บัญชีนี้กรอกเคสให้</label>
-      </div>`;
+      <div class="card" id="smartBox">${smartHas
+        ? `<div class="between" style="align-items:center"><div><div class="muted small"><i class="fas fa-key"></i> บัญชี SMART ที่ใช้กรอก</div><b class="mono">${esc(S.me.smart.user)}</b></div><button class="btn sm light" data-acc="1">แก้ไข</button></div>`
+        : `<div class="box warnbox" style="margin:0"><i class="fas fa-key"></i><div><b>ยังไม่ได้ใส่บัญชี SMART</b><div class="small">ใส่ครั้งเดียวในหน้า "ฉัน" แล้วสั่งกรอกได้ทุกบล็อก</div></div></div>
+           <div class="btns"><button class="btn" data-acc="1">ใส่บัญชี SMART</button></div>`}</div>`;
     function sum() {
       const b = blockById(bid);
       const open = d.cases.filter(c => c.blockId === bid && c.status === 'open');
@@ -651,24 +677,25 @@
           <div class="muted small">${ready.map(c => 'HN ' + esc(c.hn)).join(', ') || '—'}</div></div>
         ${notReady.length ? `<div class="list-item"><span class="badge warn">ยังไม่ครบ ${notReady.length} เคส</span> <span class="muted small">— ไม่ถูกส่งรอบนี้</span>
           ${notReady.map(c => `<div class="miss">HN ${esc(c.hn)}: ขาด ${esc(c.missing.join(', '))}</div>`).join('')}</div>` : ''}`;
-      $('#go').disabled = !ready.length || !!pend;
+      $('#go').disabled = !ready.length || !!pend || !smartHas;
     }
     bottom(`<button class="btn wine" id="go">ยืนยันสั่งกรอก</button>`);
     sum();
     $('#bsel').onchange = () => { bid = $('#bsel').value; sum(); };
     $('#sum').onclick = e => { const t = e.target.closest('[data-pay]'); if (t) { e.preventDefault(); go('order', { o: t.dataset.pay }); } };
-    $('#eye').onclick = () => { const i = $('#sp'); i.type = i.type === 'password' ? 'text' : 'password'; $('#eye').innerHTML = i.type === 'password' ? '<i class="fas fa-eye"></i>' : '<i class="fas fa-eye-slash"></i>'; };
+    $('#smartBox').onclick = e => { if (e.target.closest('[data-acc]')) go('register', { smart: 1, back: 'order', block: bid }); };
     $('#go').onclick = async e => {
-      if (!$('#su').value.trim() || !$('#sp').value) return toast('กรอก username / password ของ SMART', true);
-      if (!$('#agree').checked) return toast('ติ๊กยินยอมก่อน', true);
+      if (!smartHas) return go('register', { smart: 1, back: 'order', block: bid });
       busy(e.target, true);
       try {
-        const r = await api('createOrder', { blockId: bid, smartUser: $('#su').value.trim(), smartPass: $('#sp').value });
-        $('#sp').value = '';
+        const r = await api('createOrder', { blockId: bid });
         const ids = String(r.order.caseIds || '').split(',');
         patchDash(d => { d.orders.unshift(Object.assign({ statusText: ST_TH[r.order.status] || r.order.status }, r.order)); d.cases.forEach(c => { if (ids.indexOf(c.caseId) >= 0) { c.status = 'ordered'; c.orderId = r.order.orderId; } }); });
         toast('สร้างงานแล้ว'); go('order', { o: r.order.orderId }, true);
-      } catch (err) { toast(err.message, true); busy(e.target, false); }
+      } catch (err) {
+        if (/^NOSMART:/.test(err.message)) { S.me.smart = { has: false, user: '' }; saveCache(); toast(err.message.slice(8), true); return go('register', { smart: 1, back: 'order', block: bid }); }
+        toast(err.message, true); busy(e.target, false);
+      }
     };
   };
 
