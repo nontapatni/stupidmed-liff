@@ -397,3 +397,6 @@ body.wide main { max-width: 1120px; }
   .otable td[data-l="สถานะ"] { margin-top: 6px; }
   .otable .octa { position: absolute; right: 16px; top: 12px; }
 }
+
+/* checkbox เลือกลบ (หน้าจัดการผู้ใช้ของ admin) */
+input[type=checkbox].ck { -webkit-appearance: checkbox; appearance: auto; width: 20px; height: 20px; min-height: 0; padding: 0; margin: 3px 0 0; flex: none; border: 0; border-radius: 4px; box-shadow: none; accent-color: var(--navy); }

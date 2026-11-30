@@ -28,7 +28,7 @@
   }
   function busy(btn, on) { if (!btn) return; btn.disabled = on; if (on) { btn.dataset.t = btn.innerHTML; btn.innerHTML = '<i class="fas fa-circle-notch spin"></i> กำลังบันทึก'; } else if (btn.dataset.t) btn.innerHTML = btn.dataset.t; }
 
-  const READS = ['me', 'boot', 'dashboard', 'getEmrDraft', 'adminOrders', 'adminOrderDetail', 'adminSlip', 'adminCred'];
+  const READS = ['me', 'boot', 'dashboard', 'getEmrDraft', 'adminOrders', 'adminOrderDetail', 'adminSlip', 'adminCred', 'adminUsers', 'adminUser'];
   let mutSeq = 0;
   async function api(action, data) {
     await S.ready;   // หน้าที่แสดงจากแคชก่อน LIFF พร้อม จะรอ token ตรงนี้
@@ -744,6 +744,8 @@
   const ADMIN_FILTERS = [['active', 'งานค้าง'], ['slip_review', 'รอตรวจสลิป'], ['paid', 'รอกรอก'], ['in_progress', 'กำลังกรอก'], ['done', 'เสร็จแล้ว'], ['', 'ทั้งหมด']];
   PAGES.admin = async function (p) {
     if (p.o) return adminOrder(p.o);
+    if (p.u) return adminUser(p.u);
+    if (p.t === 'users') return adminUsers(p);
     const f = p.f == null ? 'active' : p.f;
     const key = 'L:' + f, seq = viewSeq;
     if (AC[key]) {   // แสดงรายการเดิมทันที แล้วดึงใหม่เบื้องหลัง
@@ -769,6 +771,7 @@
     ] : [];
     const actBtn = o => o.status === 'slip_review' ? '<span class="tag purple">ตรวจสลิป</span>' : o.status === 'paid' ? '<span class="tag blue">รับงาน</span>' : o.status === 'in_progress' ? '<span class="tag ok">CSV</span>' : '<span class="tag gray">ดู</span>';
     app.innerHTML = `
+      ${adminTabs('orders')}
       ${inLine ? `<div class="box infobox"><i class="fas fa-desktop"></i><div>ดาวน์โหลด CSV สะดวกกว่าบนคอม <a href="#" id="ext">เปิดในเบราว์เซอร์</a></div></div>` : ''}
       <section class="kpis four">
         ${kpi('red', 'receipt', 'สลิปรอตรวจ', n('slip_review'), 'รอแอดมินดู')}
@@ -790,12 +793,150 @@
           <td class="octa">${actBtn(o)}<i class="fas fa-chevron-right chev"></i></td></tr>`).join('')}</tbody></table></div>`
         : '<div class="card empty"><div class="ic"><i class="fas fa-mug-hot"></i></div><b>ไม่มีงาน</b></div>'}`;
     app.onclick = e => {
+      const tb = e.target.closest('[data-atab]'); if (tb) return go('admin', tb.dataset.atab === 'users' ? { t: 'users' } : {}, true);
       const c = e.target.closest('[data-f]'); if (c) return go('admin', { f: c.dataset.f }, true);
       const t = e.target.closest('[data-o]'); if (t) return go('admin', { o: t.dataset.o });
       if (e.target.id === 'ext') { e.preventDefault(); liff.openWindow({ url: location.href, external: true }); }
     };
     app.onkeydown = e => { const t = e.target.closest && e.target.closest('tr[data-o]'); if (t && e.key === 'Enter') go('admin', { o: t.dataset.o }); };
     if (!AC['L:active'] && f !== 'active') api('adminOrders', { status: 'active' }).then(l => { AC['L:active'] = l; if (params().p === 'admin' && !params().o && (params().f ?? 'active') === f) drawAdminList(f, AC['L:' + f] || list0); }).catch(() => {});
+  }
+
+  function adminTabs(on) {
+    const t = (k, ic, label) => `<button class="chip${k === on ? ' on' : ''}" data-atab="${k}"><i class="fas fa-${ic}"></i> ${label}</button>`;
+    return `<div class="filters" style="margin-bottom:12px">${t('orders', 'list-check', 'คิวงาน')}${t('users', 'users', 'ผู้ใช้ทั้งหมด')}</div>`;
+  }
+
+  async function adminUsers(p) {
+    const seq = viewSeq;
+    const draw = list => {
+      if (seq !== viewSeq) return;
+      const q = (p.q || '').toLowerCase();
+      const rows = list.filter(u => !q || (u.name + ' ' + u.displayName + ' ' + u.studentId).toLowerCase().indexOf(q) >= 0);
+      app.innerHTML = `${adminTabs('users')}
+        <label class="search"><i class="fas fa-magnifying-glass"></i><input id="uq" placeholder="ค้นหาชื่อ / รหัสนิสิต" value="${esc(p.q || '')}" autocomplete="off"></label>
+        <div class="muted small" style="margin:8px 2px">${rows.length} คน</div>
+        ${rows.length ? `<div class="card flush"><table class="otable"><thead><tr><th>ผู้ใช้</th><th>รหัสนิสิต</th><th>บล็อก</th><th>เคส</th><th>งาน</th><th></th></tr></thead><tbody>
+          ${rows.map(u => `<tr data-u="${esc(u.userId)}" tabindex="0">
+            <td data-l="ผู้ใช้"><b>${esc(u.name)}</b> <span class="muted small">ปี ${esc(u.year || '—')}</span></td>
+            <td data-l="รหัสนิสิต" class="mono">${esc(u.studentId || '—')}</td>
+            <td data-l="บล็อก" class="num">${u.blocks}</td><td data-l="เคส" class="num">${u.cases}</td>
+            <td data-l="งาน" class="num">${u.orders}${u.live ? ` <span class="tag purple">ค้าง ${u.live}</span>` : ''}</td>
+            <td class="octa"><span class="tag gray">จัดการ</span><i class="fas fa-chevron-right chev"></i></td></tr>`).join('')}</tbody></table></div>`
+          : '<div class="card empty"><div class="ic"><i class="fas fa-user-slash"></i></div><b>ไม่พบผู้ใช้</b></div>'}`;
+      const inp = $('#uq');
+      inp.oninput = () => { history.replaceState(null, '', location.pathname + '?' + new URLSearchParams({ p: 'admin', t: 'users', q: inp.value })); p.q = inp.value; const pos = inp.selectionStart; draw(list); const n = $('#uq'); n.focus(); n.setSelectionRange(pos, pos); };
+      app.onclick = e => {
+        const tb = e.target.closest('[data-atab]'); if (tb) return go('admin', tb.dataset.atab === 'users' ? { t: 'users' } : {}, true);
+        const r = e.target.closest('[data-u]'); if (r) return go('admin', { u: r.dataset.u });
+      };
+      app.onkeydown = e => { const r = e.target.closest && e.target.closest('tr[data-u]'); if (r && e.key === 'Enter') go('admin', { u: r.dataset.u }); };
+    };
+    if (AC.users) { draw(AC.users); api('adminUsers').then(l => { const ch = JSON.stringify(l) !== JSON.stringify(AC.users); AC.users = l; if (ch) draw(l); }).catch(() => {}); return; }
+    AC.users = await api('adminUsers');
+    draw(AC.users);
+  }
+
+  async function adminUser(uid) {
+    const d = await api('adminUser', { userId: uid });
+    const u = d.user;
+    $('#title').textContent = u.fullName || u.displayName || 'ผู้ใช้';
+    const sel = { b: new Set(), c: new Set(), o: new Set() };
+    const bIds = new Set(d.blocks.map(b => b.blockId));
+    const caseRow = c => {
+      const dis = c.locked ? ' disabled' : '';
+      return `<label class="list-item" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer">
+        <input type="checkbox" data-c="${esc(c.caseId)}" data-cb="${esc(c.blockId)}"${dis} class="ck">
+        <div style="flex:1;min-width:0"><b class="mono">HN ${esc(c.hn)}</b> <span class="muted small">${esc(c.ptType === 'ผู้ป่วยนอก' ? 'OPD' : c.ptType === 'ผู้ป่วยใน' ? 'IPD' : 'ไม่ระบุ')} ${range(c.careStart, c.careEnd)}</span>
+          <div class="small">${esc(c.diagnosis || 'ไม่มี Dx')} <span class="mono muted">${esc(c.icd10)}</span></div>
+          <div class="small">${c.status === 'open' ? (c.missing.length ? `<span class="miss">ขาด: ${esc(c.missing.join(', '))}</span>` : '<span class="tag ok">พร้อมสั่ง</span>') : `<span class="tag gray">${c.status === 'filled' ? 'กรอกแล้ว' : 'สั่งแล้ว'}</span>`}
+            ${c.locked ? ` <span class="tag purple">${esc(c.locked)}</span>` : ''}</div></div></label>`;
+    };
+    const blockCard = b => {
+      const cs = d.cases.filter(c => c.blockId === b.blockId);
+      return `<div class="card"><label class="between" style="gap:10px;align-items:flex-start;cursor:pointer">
+          <span style="display:flex;gap:10px;align-items:flex-start;flex:1;min-width:0">
+            <input type="checkbox" data-b="${esc(b.blockId)}"${b.locked ? ' disabled' : ''} class="ck">
+            <span><b>${esc(b.course)} ${esc(b.courseName)}</b>${b.archived === '1' ? ' <span class="tag gray">เก็บแล้ว</span>' : ''}
+              <div class="muted small">${range(b.rotStart, b.rotEnd)} · ${esc(optText(O.site, b.site) || '—')} · อ.${esc(b.advisor || '—')}</div>
+              <div class="muted small">${cs.length} เคส${b.locked ? ` · <span class="tag purple">มีงานค้าง ${esc(b.locked)} ลบไม่ได้</span>` : ' · ติ๊กบล็อก = ลบทั้งบล็อกพร้อมเคส'}</div></span></span></label>
+        ${cs.length ? `<div style="margin-top:8px">${cs.map(caseRow).join('')}</div>` : ''}</div>`;
+    };
+    const orphans = d.cases.filter(c => !bIds.has(c.blockId));
+    app.onclick = null;
+    app.innerHTML = `
+      <div class="card"><div class="between"><div><b>${esc(u.fullName || u.displayName)}</b><div class="muted">ปี ${esc(u.year || '—')} · ${esc(u.studentId || '—')} · LINE ${esc(u.displayName || '—')}</div></div>
+        <span class="badge ${d.smart.has ? 'ok' : 'gray'}">${d.smart.has ? 'มีบัญชี SMART' : 'ยังไม่มีบัญชี SMART'}</span></div>
+        <div class="muted small" style="margin-top:6px">${d.blocks.length} บล็อก · ${d.cases.length} เคส · ${d.orders.length} งาน · สมัคร ${esc(u.createdAt || '—')}</div>
+        <div class="filters" style="margin-top:10px"><button class="chip" id="selAll">เลือกทั้งหมดที่ลบได้</button><button class="chip" id="selNone">ล้างที่เลือก</button>
+          <label class="chip" style="cursor:pointer"><input type="checkbox" id="notify" class="ck" checked style="margin:0 4px 0 0;vertical-align:-4px"> แจ้งผู้ใช้ในแชท</label></div></div>
+      <div class="sec-h outside"><h3>บล็อกและเคส <span class="count">${d.blocks.length}</span></h3></div>
+      ${d.blocks.length ? d.blocks.map(blockCard).join('') : '<div class="card empty"><b>ไม่มีบล็อก</b></div>'}
+      ${orphans.length ? `<div class="sec-h outside"><h3>เคสที่ไม่มีบล็อก <span class="count">${orphans.length}</span></h3></div><div class="card">${orphans.map(caseRow).join('')}</div>` : ''}
+      <div class="sec-h outside"><h3>งานสั่งกรอก <span class="count">${d.orders.length}</span></h3></div>
+      ${d.orders.length ? `<div class="card">${d.orders.map(o => `<label class="list-item" style="display:flex;gap:10px;align-items:center;cursor:pointer">
+          <input type="checkbox" data-od="${esc(o.orderId)}"${o.live ? ' disabled' : ''} class="ck" style="margin-top:0">
+          <div style="flex:1"><b class="mono">${esc(o.orderId)}</b> <span class="muted small">${o.caseCount} เคส · ${Number(o.amount) || 0} บาท · ${esc(o.createdAt)}</span></div>
+          <span class="badge ${STATUS_BADGE[o.status] || ''}">${esc(o.statusText)}</span>
+          <button class="btn sm light" data-open="${esc(o.orderId)}" type="button">เปิด</button></label>`).join('')}
+        <div class="hint">งานที่ยังไม่จบลบไม่ได้ — เปิดงานแล้วกดยกเลิกก่อน · ลบงานไม่ลบเคส</div></div>` : '<div class="card empty"><b>ไม่มีงาน</b></div>'}
+      <div style="height:80px"></div>`;
+    const bar = bottom('<button class="btn danger" id="delSel" disabled><i class="fas fa-trash"></i> ลบที่เลือก</button>');
+    const sync = () => {
+      document.querySelectorAll('[data-c]').forEach(x => {
+        const viaBlock = sel.b.has(x.dataset.cb);
+        if (viaBlock) { x.checked = true; x.disabled = true; } else if (x.dataset.via) { x.checked = sel.c.has(x.dataset.c); }
+        x.dataset.via = viaBlock ? '1' : '';
+        if (!viaBlock) x.disabled = !!d.cases.find(c => c.caseId === x.dataset.c).locked;
+      });
+      const nCases = [...sel.c].filter(id => { const c = d.cases.find(x => x.caseId === id); return c && !sel.b.has(c.blockId); }).length;
+      const n = sel.b.size + nCases + sel.o.size;
+      const btn = $('#delSel');
+      btn.disabled = !n;
+      btn.innerHTML = `<i class="fas fa-trash"></i> ลบที่เลือก${n ? ` (${[sel.b.size ? sel.b.size + ' บล็อก' : '', nCases ? nCases + ' เคส' : '', sel.o.size ? sel.o.size + ' งาน' : ''].filter(Boolean).join(' · ')})` : ''}`;
+    };
+    app.onchange = e => {
+      const x = e.target;
+      if (x.dataset.b) { x.checked ? sel.b.add(x.dataset.b) : sel.b.delete(x.dataset.b); }
+      else if (x.dataset.c) { x.checked ? sel.c.add(x.dataset.c) : sel.c.delete(x.dataset.c); }
+      else if (x.dataset.od) { x.checked ? sel.o.add(x.dataset.od) : sel.o.delete(x.dataset.od); }
+      sync();
+    };
+    app.onclick = e => {
+      const op = e.target.closest('[data-open]'); if (op) { e.preventDefault(); return go('admin', { o: op.dataset.open }); }
+      if (e.target.id === 'selAll' || e.target.id === 'selNone') {
+        const on = e.target.id === 'selAll';
+        sel.b.clear(); sel.c.clear(); sel.o.clear();
+        if (on) {
+          d.blocks.filter(b => !b.locked).forEach(b => sel.b.add(b.blockId));
+          d.cases.filter(c => !c.locked).forEach(c => sel.c.add(c.caseId));
+          d.orders.filter(o => !o.live).forEach(o => sel.o.add(o.orderId));
+        }
+        document.querySelectorAll('[data-b]').forEach(x => { x.checked = sel.b.has(x.dataset.b); });
+        document.querySelectorAll('[data-c]').forEach(x => { x.checked = sel.c.has(x.dataset.c); });
+        document.querySelectorAll('[data-od]').forEach(x => { x.checked = sel.o.has(x.dataset.od); });
+        sync();
+      }
+    };
+    bar.querySelector('#delSel').onclick = async ev => {
+      const btn = ev.currentTarget;
+      const caseIds = [...sel.c].filter(id => { const c = d.cases.find(x => x.caseId === id); return c && !sel.b.has(c.blockId); });
+      const nb = d.blocks.filter(b => sel.b.has(b.blockId));
+      const nCaseInBlocks = d.cases.filter(c => sel.b.has(c.blockId)).length;
+      const msg = `ลบข้อมูลของ ${u.fullName || u.displayName}?\n` +
+        (nb.length ? `• ${nb.length} บล็อก (${nb.map(b => b.course).join(', ')}) พร้อม ${nCaseInBlocks} เคสในบล็อก\n` : '') +
+        (caseIds.length ? `• ${caseIds.length} เคส\n` : '') + (sel.o.size ? `• ${sel.o.size} งาน\n` : '') + 'ลบแล้วกู้คืนไม่ได้';
+      if (!confirm(msg)) return;
+      busy(btn, true);
+      try {
+        const r = await api('adminDeleteItems', { userId: uid, blockIds: [...sel.b], caseIds, orderIds: [...sel.o], notify: $('#notify').checked });
+        Object.keys(AC).forEach(k => delete AC[k]);
+        toast(`ลบแล้ว ${r.blocks} บล็อก · ${r.cases} เคส · ${r.orders} งาน` + (r.skipped.length ? ` (ข้าม ${r.skipped.length})` : ''), !!r.skipped.length);
+        if (r.skipped.length) alert('ลบไม่ได้:\n' + r.skipped.join('\n'));
+        go('admin', { u: uid }, true);
+      } catch (err) { toast(err.message, true); busy(btn, false); }
+    };
+    sync();
   }
 
   async function adminOrder(orderId) {
@@ -835,6 +976,8 @@
           <td>${esc(c.diagnosis)}<br><span class="mono muted">${esc(c.icd10)} · กลุ่ม ${esc(c.diseaseGroup)}</span>${c.missing.length ? `<div class="miss">ขาด: ${esc(c.missing.join(', '))}</div>` : ''}</td>
           <td class="small">${esc(c.advisor || b.advisor)}</td></tr>`).join('')}</table></div>
       ${st !== 'done' && st !== 'cancelled' ? `<button class="btn danger block" id="cancel"><i class="fas fa-ban"></i> ยกเลิกงาน (คืนเคสให้ผู้ใช้)</button>` : ''}
+      <button class="btn light block" id="toUser"><i class="fas fa-user-gear"></i> จัดการบล็อก/เคส/งานทั้งหมดของผู้ใช้คนนี้</button>
+      ${(st === 'done' || st === 'cancelled') ? `<button class="btn ghost block" id="delOrder"><i class="fas fa-trash-can"></i> ลบงานนี้ออกจากรายการ</button>` : ''}
       ${(st === 'done' || st === 'cancelled') && b.blockId ? `<button class="btn danger block" id="delBlock"><i class="fas fa-trash"></i> ลบบล็อก ${esc(b.course)} ของผู้ใช้ (รวมเคสทั้งหมด)</button>
         <div class="hint">ลบข้อมูลเคส (HN, Dx) ของบล็อกนี้ออกจากระบบ ระบบจะแจ้งผู้ใช้ในแชท ประวัติงานยังอยู่</div>` : ''}`;
 
@@ -850,6 +993,12 @@
       if (!confirm(`ลบบล็อก ${b.course} ${b.courseName || ''} ของ ${u.fullName || u.displayName || ''} และเคสทั้งหมด?\nลบแล้วกู้คืนไม่ได้`)) throw new Error('ยกเลิก');
       const r = await api('adminDeleteBlock', { blockId: b.blockId });
       toast(`ลบแล้ว (${r.cases} เคส) แจ้งผู้ใช้แล้ว`); reload();
+    });
+    act('toUser', async () => go('admin', { u: o.userId }));
+    act('delOrder', async () => {
+      if (!confirm(`ลบงาน ${o.orderId} ออกจากรายการ?\n(ไม่ลบบล็อก/เคส — ลบเคสได้ในหน้าจัดการผู้ใช้)`)) throw new Error('ยกเลิก');
+      await api('adminDeleteItems', { userId: o.userId, orderIds: [o.orderId], notify: false });
+      Object.keys(AC).forEach(k => delete AC[k]); toast('ลบงานแล้ว'); go('admin', {}, true);
     });
     act('cancel', async () => { const note = prompt('เหตุผลที่ยกเลิก (ส่งให้ผู้ใช้)', ''); if (note == null) throw new Error('ยกเลิก'); await api('adminCancel', { orderId, note }); toast('ยกเลิกแล้ว'); reload(); });
     act('dl', async () => {
