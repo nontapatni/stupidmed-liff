@@ -133,7 +133,7 @@
   const guessSetting = code => { const h = SETTING_BY_CODE.find(([re]) => re.test(code || '')); return h ? h[1] : ''; };
 
   // ------------------------------------------------------------ router
-  const TITLES = { home: 'StupidMED', register: 'ลงทะเบียน', block: 'ตั้งค่าบล็อก', case: 'เคส', cases: 'เคสของฉัน', order: 'สั่งกรอก', admin: 'Admin' };
+  const TITLES = { home: 'StupidMED', register: 'ลงทะเบียน', block: 'สร้างบล็อก', case: 'เคส', cases: 'เคสของฉัน', order: 'สั่งกรอก', admin: 'Admin' };
   function go(page, p, replace) {
     const q = new URLSearchParams(Object.assign({ p: page }, p || {}));
     history[replace ? 'replaceState' : 'pushState'](null, '', location.pathname + '?' + q.toString());
@@ -234,9 +234,9 @@
       </section>`;
     } else {
       hero = `<section class="hero"><div class="hero-top"><span>${hello}, ${first}</span><span class="pill-w">ปี ${esc(S.me.user.year)}</span></div>
-        <div class="hero-title" style="margin-top:6px">เริ่มจากตั้งค่าบล็อก</div>
-        <div class="hero-sub">ตั้งครั้งเดียวต่อ rotation แล้วส่งรูป EMR ในแชทหรือเพิ่มเคสได้เรื่อย ๆ — พิมพ์ "ตั้งค่าบล็อก" ในแชทก็ได้</div>
-        <div class="hero-acts one"><button class="solid" data-go="block"><i class="fas fa-sliders"></i>ตั้งค่าบล็อกแรก</button></div></section>`;
+        <div class="hero-title" style="margin-top:6px">เริ่มจากสร้างบล็อก</div>
+        <div class="hero-sub">สร้างครั้งเดียวต่อ rotation แล้วส่งรูป EMR ในแชทหรือเพิ่มเคสได้เรื่อย ๆ — พิมพ์ "สร้างบล็อก" ในแชทก็ได้</div>
+        <div class="hero-acts one"><button class="solid" data-go="block"><i class="fas fa-sliders"></i>สร้างบล็อกแรก</button></div></section>`;
     }
 
     // ---- KPI + สถานะ (บล็อกปัจจุบัน)
@@ -364,15 +364,20 @@
     };
   };
 
-  // ------------------------------------------------------------ ตั้งค่าบล็อก
+  // ------------------------------------------------------------ สร้าง/แก้บล็อก
   PAGES.block = async function (p) {
     await dash();
     fillAdvisorList();
     const b = p.id ? blockById(p.id) : null;
     if (p.id && !b) throw new Error('ไม่พบบล็อก');
+    $('#title').textContent = b ? 'แก้บล็อก' : 'สร้างบล็อก';
     const v = Object.assign({ course: '', courseName: '', rotStart: '', rotEnd: '', site: 'ONG', setting: '', category: '', complexity: 'Average', advisor: '', detail: '-', logBook: '0', epa: '0' }, b || {});
     const yr = S.me.user.year, courses = S.me.courses;
-    const mine = courses.filter(c => c.year === yr), others = courses.filter(c => c.year !== yr);
+    // ศศ511/อย511 (ปฏิบัติการทางคลินิก) ขึ้นก่อน ศศ501/อย501 (ทฤษฎี) เสมอ
+    const PREF = { 'ศศ511': 'ศศ501', 'อย511': 'อย501' };
+    const prefSort = list => { const out = list.filter(c => Object.values(PREF).indexOf(c.code) < 0);
+      Object.keys(PREF).forEach(k => { const i = out.findIndex(c => c.code === k), th = list.find(c => c.code === PREF[k]); if (th) { if (i >= 0) out.splice(i + 1, 0, th); else out.push(th); } }); return out; };
+    const mine = prefSort(courses.filter(c => c.year === yr)), others = prefSort(courses.filter(c => c.year !== yr));
     const known = courses.some(c => c.code === v.course);
     const copt = c => `<option value="${esc(c.code)}" data-name="${esc(c.name)}"${c.code === v.course ? ' selected' : ''}>${esc(c.code)} ${esc(c.name)}</option>`;
     app.onclick = null;
@@ -458,7 +463,7 @@
     if (p.draft && !editing) draft = await api('getEmrDraft', { draftId: p.draft });
     if (!blocks.length && !editing) {
       app.onclick = null;
-      app.innerHTML = `<div class="card empty"><div class="ic"><i class="fas fa-layer-group"></i></div><b>ต้องตั้งค่าบล็อกก่อนเพิ่มเคส</b><div class="btns"><button class="btn" id="gb"><i class="fas fa-sliders"></i> ตั้งค่าบล็อก</button></div></div>`;
+      app.innerHTML = `<div class="card empty"><div class="ic"><i class="fas fa-layer-group"></i></div><b>ต้องสร้างบล็อกก่อนเพิ่มเคส</b><div class="btns"><button class="btn" id="gb"><i class="fas fa-sliders"></i> สร้างบล็อก</button></div></div>`;
       $('#gb').onclick = () => go('block', {}, true);
       return;
     }
@@ -635,7 +640,7 @@
       $('#ordSum').innerHTML = ready ? `<b class="num">พร้อมสั่ง ${ready} เคส</b><span>ทีมงานกรอก SMART ให้ · ส่งสลิปในแชท</span>` : `<b>ยังไม่มีเคสพร้อมสั่ง</b><span>${cnt.bad ? 'เติมข้อมูลเคสที่ไม่ครบก่อน' : 'เพิ่มเคสหรือส่งรูป EMR'}</span>`;
       $('#ord').disabled = !ready;
     }
-    if (!blocks.length) { app.innerHTML = '<div class="card empty"><div class="ic"><i class="fas fa-layer-group"></i></div><b>ยังไม่มีบล็อก</b><div class="btns"><button class="btn" id="mk">ตั้งค่าบล็อก</button></div></div>'; app.onclick = null; $('#mk').onclick = () => go('block'); return; }
+    if (!blocks.length) { app.innerHTML = '<div class="card empty"><div class="ic"><i class="fas fa-layer-group"></i></div><b>ยังไม่มีบล็อก</b><div class="btns"><button class="btn" id="mk">สร้างบล็อก</button></div></div>'; app.onclick = null; $('#mk').onclick = () => go('block'); return; }
     const bar = bottom(`<div class="ordbar-t" id="ordSum"></div><button class="btn sm ghost" id="add" aria-label="เพิ่มเคส"><i class="fas fa-plus"></i></button><button class="btn" id="ord"><i class="fas fa-paper-plane"></i> สั่งกรอก</button>`);
     bar.classList.add('ordbar');
     draw();
