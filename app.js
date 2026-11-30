@@ -108,7 +108,7 @@
     fn(S.dash); recalcMissing(); saveCache(); dashAt = 0;   // ครั้งหน้าที่เปิดหน้ารายการจะดึงของจริงเบื้องหลัง
   }
   const upsert = (arr, key, o) => { const i = arr.findIndex(x => x[key] === o[key]); if (i >= 0) arr[i] = Object.assign({}, arr[i], o); else arr.push(o); };
-  const ST_TH = { pending_slip: 'รอชำระเงิน / ส่งสลิป', slip_review: 'รอตรวจสลิป', paid: 'ชำระแล้ว รอคิวกรอก', in_progress: 'กำลังกรอก', done: 'กรอกเสร็จแล้ว', cancelled: 'ยกเลิก' };
+  const ST_TH = { pending_slip: 'รอชำระเงิน / ส่งสลิป', slip_review: 'รอตรวจสลิป', paid: 'ชำระแล้ว รอคิวกรอก', in_progress: 'กำลังกรอก', done: 'กรอกเสร็จแล้ว', cancelled: 'ยกเลิก', merged: 'รวมเข้างานเดิมแล้ว' };
   // โหลดไฟล์ที่ใช้เฉพาะบางหน้า (ICD แนะนำ, QR) เมื่อจำเป็น
   const libs = {};
   function lib(src) {
@@ -682,10 +682,23 @@
       const b = blockById(bid);
       const open = d.cases.filter(c => c.blockId === bid && c.status === 'open');
       const ready = open.filter(c => !c.missing.length), notReady = open.filter(c => c.missing.length);
-      const pend = d.orders.find(o => o.blockId === bid && ['pending_slip', 'slip_review'].includes(o.status));
-      const price = Math.max(pay.minPrice, ready.length * pay.pricePerCase);
+      // กฎ (ตรงกับ orderPlan_ ใน Code.gs): สั่งซ้ำ = รวมงานเดิม, รอตรวจสลิป = รอ, ใช้สิทธิ์ฟรีแล้ว = สั่งซ้ำไม่ได้
+      const mine = d.orders.filter(o => o.blockId === bid);
+      const freeUsed = mine.find(o => o.promo === 'free1' && o.status !== 'cancelled');
+      const live = mine.filter(o => ['pending_slip', 'slip_review', 'paid', 'in_progress'].includes(o.status));
+      const review = live.find(o => o.status === 'slip_review');
+      const parent = live.filter(o => !o.parentId).pop(), top = live.find(o => o.parentId && o.status === 'pending_slip');
+      const priceOf = n => Math.max(pay.minPrice, n * pay.pricePerCase);
+      let price = priceOf(ready.length), how = '', block = '';
+      if (freeUsed) block = `บล็อกนี้ใช้สิทธิ์กรอกฟรีไปแล้ว (งาน ${esc(freeUsed.orderId)}) — สิทธิ์ฟรีสั่งได้ครั้งเดียว`;
+      else if (review) block = `งาน ${esc(review.orderId)} กำลังตรวจสลิป — รอผลก่อนแล้วค่อยสั่งเพิ่ม`;
+      else if (top) { const par = mine.find(o => o.orderId === top.parentId) || { caseCount: 0, amount: 0 }; price = Math.max(0, priceOf(+par.caseCount + +top.caseCount + ready.length) - (+par.amount || 0)); how = `รวมเข้างานจ่ายเพิ่ม ${esc(top.orderId)} (ยังไม่โอน) — ยอดใหม่ ${price} บาท`; }
+      else if (parent && parent.status === 'pending_slip') { price = priceOf(+parent.caseCount + ready.length); how = `รวมเข้างาน ${esc(parent.orderId)} ที่ยังไม่โอน → รวม ${+parent.caseCount + ready.length} เคส ยอดใหม่ทั้งงาน ${price} บาท`; }
+      else if (parent) { price = Math.max(0, priceOf(+parent.caseCount + ready.length) - (+parent.amount || 0)); how = `งาน ${esc(parent.orderId)} ${esc(ST_TH[parent.status] || '')} — ${price ? `โอนเพิ่ม ${price} บาท แล้ว` : ''}ระบบรวมเคสเข้างานเดิมให้`; }
+      const pend = block ? { orderId: (freeUsed || review).orderId, statusText: '' } : null;
       $('#sum').innerHTML = `<div class="muted small" style="margin-top:6px">${range(b.rotStart, b.rotEnd)} · ${esc(optText(O.site, b.site))}</div>
-        ${pend ? `<div class="box warnbox"><i class="fas fa-clock"></i><div>บล็อกนี้มีงาน ${esc(pend.orderId)} ที่ยัง${esc(pend.statusText)}อยู่ <a href="#" data-pay="${pend.orderId}">ดูงาน</a></div></div>` : ''}
+        ${block ? `<div class="box warnbox"><i class="fas fa-ban"></i><div>${block} <a href="#" data-pay="${pend.orderId}">ดูงาน</a></div></div>` : ''}
+        ${how ? `<div class="box infobox"><i class="fas fa-layer-group"></i><div><b>รวมเป็นงานเดียวกัน</b><br>${how}</div></div>` : ''}
         <div class="list-item"><b>${ready.length} เคสที่ครบ</b> จะถูกส่งกรอก${price ? ` · <b>${price} บาท</b>` : ''}
           <div class="muted small">${ready.map(c => 'HN ' + esc(c.hn)).join(', ') || '—'}</div></div>
         ${notReady.length ? `<div class="list-item"><span class="badge warn">ยังไม่ครบ ${notReady.length} เคส</span> <span class="muted small">— ไม่ถูกส่งรอบนี้</span>
@@ -703,8 +716,8 @@
       try {
         const r = await api('createOrder', { blockId: bid });
         const ids = String(r.order.caseIds || '').split(',');
-        patchDash(d => { d.orders.unshift(Object.assign({ statusText: ST_TH[r.order.status] || r.order.status }, r.order)); d.cases.forEach(c => { if (ids.indexOf(c.caseId) >= 0) { c.status = 'ordered'; c.orderId = r.order.orderId; } }); });
-        toast('สร้างงานแล้ว'); go('order', { o: r.order.orderId }, true);
+        patchDash(d => { const row = Object.assign({ statusText: ST_TH[r.order.status] || r.order.status }, r.order); if (d.orders.some(o => o.orderId === row.orderId)) upsert(d.orders, 'orderId', row); else d.orders.unshift(row); d.cases.forEach(c => { if (ids.indexOf(c.caseId) >= 0) { c.status = 'ordered'; c.orderId = r.order.orderId; } }); });
+        toast(r.mode === 'merge' || r.mode === 'added' ? 'รวมเข้างานเดิมแล้ว' : r.mode === 'topup' ? 'สร้างงานจ่ายเพิ่มแล้ว' : 'สร้างงานแล้ว'); go('order', { o: r.order.orderId }, true);
       } catch (err) {
         if (/^NOSMART:/.test(err.message)) { S.me.smart = { has: false, user: '' }; saveCache(); toast(err.message.slice(8), true); return go('register', { smart: 1, back: 'order', block: bid }); }
         toast(err.message, true); busy(e.target, false);
