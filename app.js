@@ -150,6 +150,8 @@
     $('#title').textContent = TITLES[page] || TITLES.home;
     $('#backBtn').hidden = page === 'home';
     document.querySelectorAll('.sticky-bottom').forEach(n => n.remove());
+    document.body.classList.toggle('wide', page === 'admin');
+    app.onkeydown = null;
     if (!S.me.user && page !== 'register' && page !== 'admin') return go('register', {}, true);
     if (page === 'admin' && !S.me.isAdmin) { app.innerHTML = '<div class="card empty"><div class="ic"><i class="fas fa-lock"></i></div><b>ไม่มีสิทธิ์เข้าหน้านี้</b></div>'; return; }
     if (!quiet) app.innerHTML = '<div class="loading">กำลังโหลด</div>';
@@ -179,43 +181,124 @@
 
   const PAGES = {};
 
-  // ------------------------------------------------------------ หน้าแรก
+  // ------------------------------------------------------------ หน้าแรก (แดชบอร์ด)
+  const todayIso = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+  const ORDER_STEP = { pending_slip: 1, slip_review: 1, paid: 2, in_progress: 3, done: 4 };
+  function blockStats(b) {
+    const cs = S.dash.cases.filter(c => c.blockId === b.blockId);
+    const open = cs.filter(c => c.status === 'open');
+    return { all: cs.length, ready: open.filter(c => !c.missing.length).length, bad: open.filter(c => c.missing.length).length,
+      ordered: cs.filter(c => c.status === 'ordered').length, filled: cs.filter(c => c.status === 'filled').length };
+  }
+  function tabbar(active) {
+    const t = (k, ic, label) => `<button class="${k === active ? 'on' : ''}" data-tab="${k}"><i class="fas fa-${ic}"></i><span>${label}</span></button>`;
+    const d = document.createElement('nav');
+    d.className = 'tabbar sticky-bottom'; d.setAttribute('aria-label', 'เมนูหลัก');
+    d.innerHTML = `<div class="inner">${t('home', 'house', 'หน้าแรก')}${t('cases', 'list-ul', 'เคส')}
+      <button class="fab" data-tab="case" aria-label="เพิ่มเคส"><i class="fas fa-plus"></i></button>${t('order', 'paper-plane', 'สั่งกรอก')}${t('register', 'user', 'ฉัน')}</div>`;
+    d.onclick = e => { const b = e.target.closest('[data-tab]'); if (b && b.dataset.tab !== active) go(b.dataset.tab); };
+    document.body.appendChild(d);
+  }
   PAGES.home = async function () {
     await dash();
     const d = S.dash, blocks = activeBlocks(), archived = d.blocks.filter(b => b.archived === '1');
-    const card = b => {
-      const cs = d.cases.filter(c => c.blockId === b.blockId);
-      const open = cs.filter(c => c.status === 'open'), ready = open.filter(c => !c.missing.length);
-      const filled = cs.filter(c => c.status === 'filled').length;
-      const pct = cs.length ? Math.round(filled / cs.length * 100) : 0;
-      return `<div class="card">
-        <div class="card-head"><div class="ic"><i class="fas fa-book-medical"></i></div>
-          <div style="flex:1;min-width:0"><div class="card-title">${esc(b.course)} <span style="font-weight:600">${esc(b.courseName)}</span></div>
-          <div class="muted small"><i class="fas fa-calendar-days"></i> ${range(b.rotStart, b.rotEnd)} · <i class="fas fa-location-dot"></i> ${esc(optText(O.site, b.site))}</div></div>
-          <button class="btn sm ghost" data-edit="${b.blockId}" aria-label="แก้บล็อก"><i class="fas fa-pen"></i></button></div>
-        <div class="stats"><div><b>${cs.length}</b><span>ทั้งหมด</span></div><div><b>${ready.length}<small style="font-size:13px;color:var(--text-3)">/${open.length}</small></b><span>ครบ/ยังไม่สั่ง</span></div>
-        <div><b>${cs.filter(c => c.status === 'ordered').length}</b><span>สั่งแล้ว</span></div><div><b style="color:var(--green-ink)">${filled}</b><span>กรอกแล้ว</span></div></div>
-        <div class="progress" title="กรอกแล้ว ${pct}%"><i style="width:${pct}%"></i></div>
-        <div class="btns"><button class="btn sm light" data-list="${b.blockId}"><i class="fas fa-list"></i> ดูเคส</button><button class="btn sm" data-add="${b.blockId}"><i class="fas fa-plus"></i> เพิ่มเคส</button>
-        ${ready.length ? `<button class="btn sm wine" data-order="${b.blockId}"><i class="fas fa-paper-plane"></i> สั่งกรอก</button>` : ''}</div></div>`;
+    const today = todayIso();
+    const cur = blocks.find(b => b.rotStart && b.rotEnd && b.rotStart <= today && today <= b.rotEnd) || blocks[0] || null;
+    const inLine = window.liff && liff.isInClient && liff.isInClient();
+    const first = esc((S.me.user.fullName || '').split(' ')[0]);
+    const hr = new Date().getHours(), hello = hr < 12 ? 'สวัสดีตอนเช้า' : hr < 17 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น';
+
+    // ---- hero
+    let hero;
+    if (cur) {
+      const s = blockStats(cur), C2 = 2 * Math.PI * 40;
+      const fillLen = s.all ? C2 * s.filled / s.all : 0, ordLen = s.all ? C2 * s.ordered / s.all : 0;
+      const left = cur.rotEnd ? daysBetween(today, cur.rotEnd) : null;
+      const leftTxt = left == null ? '' : left > 0 ? `เหลืออีก ${left} วันลงกอง` : left === 0 ? 'ลงกองวันนี้' : 'ลงกองแล้ว';
+      hero = `<section class="hero">
+        <div class="hero-top"><span>${hello}, ${first}</span><span class="pill-w">ปี ${esc(S.me.user.year)}</span></div>
+        <div class="hero-mid"><div class="hero-txt"><div class="eyebrow">บล็อกปัจจุบัน</div>
+          <div class="hero-title">${esc(cur.course)} ${esc(cur.courseName)}</div>
+          <div class="hero-sub">${range(cur.rotStart, cur.rotEnd)} · ${esc(optText(O.site, cur.site))}</div>
+          ${leftTxt ? `<div class="hero-chip${left != null && left < 0 ? ' past' : ''}"><i></i>${leftTxt}</div>` : ''}</div>
+          <div class="ring" role="img" aria-label="กรอกแล้ว ${s.filled} จาก ${s.all} เคส"><svg viewBox="0 0 96 96">
+            <circle cx="48" cy="48" r="40" class="r-track"/>
+            ${fillLen ? `<circle cx="48" cy="48" r="40" class="r-fill" stroke-dasharray="${fillLen.toFixed(1)} ${C2.toFixed(1)}"/>` : ''}
+            ${ordLen ? `<circle cx="48" cy="48" r="40" class="r-ord" stroke-dasharray="${ordLen.toFixed(1)} ${C2.toFixed(1)}" stroke-dashoffset="${(-fillLen).toFixed(1)}"/>` : ''}</svg>
+            <div><b>${s.filled}<small>/${s.all}</small></b><span>กรอกแล้ว</span></div></div></div>
+        <div class="hero-acts">
+          <button data-act="emr"><i class="fas fa-camera"></i>ส่งรูป EMR</button>
+          <button data-add="${cur.blockId}"><i class="fas fa-plus"></i>เพิ่มเคส</button>
+          <button class="solid" data-order="${cur.blockId}"${s.ready ? '' : ' disabled'}><i class="fas fa-paper-plane"></i>สั่งกรอก${s.ready ? ' ' + s.ready : ''}</button></div>
+      </section>`;
+    } else {
+      hero = `<section class="hero"><div class="hero-top"><span>${hello}, ${first}</span><span class="pill-w">ปี ${esc(S.me.user.year)}</span></div>
+        <div class="hero-title" style="margin-top:6px">เริ่มจากตั้งค่าบล็อก</div>
+        <div class="hero-sub">ตั้งครั้งเดียวต่อ rotation แล้วส่งรูป EMR ในแชทหรือเพิ่มเคสได้เรื่อย ๆ — พิมพ์ "ตั้งค่าบล็อก" ในแชทก็ได้</div>
+        <div class="hero-acts one"><button class="solid" data-go="block"><i class="fas fa-sliders"></i>ตั้งค่าบล็อกแรก</button></div></section>`;
+    }
+
+    // ---- KPI + สถานะ (บล็อกปัจจุบัน)
+    const s = cur ? blockStats(cur) : null;
+    const kpi = (cls, ic, label, n, sub) => `<div class="kpi"><div class="kpi-h"><span class="kpi-ic ${cls}"><i class="fas fa-${ic}"></i></span>${label}</div><b class="${cls}">${n}</b><span>${sub}</span></div>`;
+    const kpis = s ? `<section class="kpis">
+      ${kpi('navy', 'notes-medical', 'เคสทั้งหมด', s.all, 'ในบล็อกนี้')}
+      ${kpi('blue', 'check', 'พร้อมสั่งกรอก', s.ready, 'ข้อมูลครบแล้ว')}
+      ${kpi('amber', 'clock', 'รอทีมงานกรอก', s.ordered, 'สั่งแล้ว')}
+      ${kpi('red', 'triangle-exclamation', 'ข้อมูลไม่ครบ', s.bad, 'ต้องเติมก่อนสั่ง')}</section>` : '';
+    const seg = (n, c) => n ? `<span style="flex:${n};background:var(--${c})"></span>` : '';
+    const leg = (c, t, n) => `<div><span class="dot" style="background:var(--${c})"></span><span>${t}</span><b>${n}</b></div>`;
+    const status = s && s.all ? `<section class="card"><div class="sec-h"><h3>สถานะเคสในบล็อก</h3><span class="muted small num">${s.all} เคส</span></div>
+      <div class="stack" role="img" aria-label="กรอกแล้ว ${s.filled} สั่งแล้ว ${s.ordered} พร้อมสั่ง ${s.ready} ไม่ครบ ${s.bad}">${seg(s.filled, 'green')}${seg(s.ordered, 'orange')}${seg(s.ready, 'blue')}${seg(s.bad, 'red')}</div>
+      <div class="legend">${leg('green', 'กรอกแล้ว', s.filled)}${leg('orange', 'สั่งแล้ว', s.ordered)}${leg('blue', 'พร้อมสั่ง', s.ready)}${leg('red', 'ไม่ครบ', s.bad)}</div></section>` : '';
+
+    // ---- ต้องทำ (ทุกบล็อกที่ยังใช้งาน)
+    const todo = [];
+    const badAll = d.cases.filter(c => c.status === 'open' && c.missing.length && blocks.some(b => b.blockId === c.blockId));
+    const noHn = badAll.filter(c => !c.hn);
+    if (noHn.length) todo.push({ cls: 'red', t: `${noHn.length} เคสยังไม่มี HN`, sub: 'พิมพ์ HN ในแชท หรือแตะเพื่อแก้', tag: 'ด่วน', attr: noHn.length === 1 ? `data-case="${noHn[0].caseId}"` : `data-list="${noHn[0].blockId}"` });
+    const otherBad = badAll.filter(c => c.hn);
+    if (otherBad.length) todo.push({ cls: 'amber', t: `${otherBad.length} เคสข้อมูลไม่ครบ`, sub: 'ขาด ' + [...new Set(otherBad.flatMap(c => c.missing))].slice(0, 3).join(', '), tag: 'แก้', attr: otherBad.length === 1 ? `data-case="${otherBad[0].caseId}"` : `data-list="${otherBad[0].blockId}"` });
+    d.orders.filter(o => o.status === 'pending_slip').forEach(o => todo.push({ cls: 'amber', t: `ชำระเงินงาน ${esc(o.orderId)}`, sub: `${o.caseCount} เคส${Number(o.amount) ? ' · ' + o.amount + ' บาท' : ''} · ส่งสลิปในแชทได้เลย`, tag: 'รอสลิป', attr: `data-pay="${esc(o.orderId)}"` }));
+    blocks.forEach(b => { const r = blockStats(b).ready; if (r) todo.push({ cls: 'blue', t: `${r} เคสพร้อมสั่งกรอก`, sub: `${esc(b.course)} · ส่งให้ทีมงานกรอก SMART`, tag: 'แนะนำ', attr: `data-order="${b.blockId}"` }); });
+    const todoHtml = todo.length ? `<section class="card flush"><div class="sec-h pad"><h3>ต้องทำ <span class="count">${todo.length}</span></h3></div>
+      ${todo.map(x => `<button class="todo ${x.cls}" ${x.attr}><span class="todo-t"><b>${x.t}</b><span>${x.sub}</span></span><span class="todo-tag">${x.tag}</span><i class="fas fa-chevron-right chev"></i></button>`).join('')}</section>` : '';
+
+    // ---- งานสั่งกรอกล่าสุด
+    const orders = d.orders.filter(o => o.status !== 'cancelled');
+    const lo = orders[0];
+    const step = lo ? ORDER_STEP[lo.status] || 1 : 0;
+    const stepHtml = (i, t) => `<div class="${i < step || step === 4 ? 'done' : i === step ? 'now' : ''}"><span>${i < step || step === 4 ? '<i class="fas fa-check"></i>' : i}</span>${t}</div>`;
+    const orderHtml = lo ? `<section class="card"><div class="sec-h"><h3>งานสั่งกรอกล่าสุด</h3></div>
+      <button class="order-row" data-pay="${esc(lo.orderId)}"><div><b class="mono">${esc(lo.orderId)}</b><div class="muted small">${esc((blockById(lo.blockId) || {}).course || '')} · ${lo.caseCount} เคส${Number(lo.amount) ? ' · ' + lo.amount + ' บาท' : ''}</div></div>
+        <span class="badge ${STATUS_BADGE[lo.status] || ''}">${esc(lo.statusText)}</span></button>
+      ${lo.note ? `<div class="miss">${esc(lo.note)}</div>` : ''}
+      <div class="stepper">${stepHtml(1, 'สั่งแล้ว')}${stepHtml(2, 'ชำระแล้ว')}${stepHtml(3, 'กำลังกรอก')}${stepHtml(4, 'เสร็จ')}</div>
+      ${orders.length > 1 ? `<details><summary>งานก่อนหน้า (${orders.length - 1})</summary>${orders.slice(1, 6).map(o => `<button class="order-row sm" data-pay="${esc(o.orderId)}"><div><b class="mono">${esc(o.orderId)}</b> <span class="muted small">${esc((blockById(o.blockId) || {}).course || '')} · ${o.caseCount} เคส</span></div><span class="badge ${STATUS_BADGE[o.status] || ''}">${esc(o.statusText)}</span></button>`).join('')}</details>` : ''}</section>` : '';
+
+    // ---- บล็อก
+    const PAL = ['#d6eaf8', '#fadbd8', '#fcf3cf', '#d5f5e3', '#c9b6e4', '#9fdad7', '#f6b28e', '#b3c7f9'];
+    const pal = str => PAL[[...String(str)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % PAL.length];
+    const brow = b => {
+      const x = blockStats(b), pct = x.all ? Math.round(x.filled / x.all * 100) : 0;
+      const tag = b.archived === '1' ? '<span class="tag gray">เก็บแล้ว</span>' : b === cur ? '<span class="tag ok">ปัจจุบัน</span>' : (b.rotEnd && b.rotEnd < today ? '<span class="tag gray">จบแล้ว</span>' : '');
+      return `<div class="brow"><button class="brow-main" data-list="${b.blockId}"><span class="brow-ic" style="background:${pal(b.course)}">${esc(String(b.course).slice(0, 2))}</span>
+        <span class="brow-t"><b>${esc(b.course)} ${esc(b.courseName)}</b><span class="muted small">${range(b.rotStart, b.rotEnd)}</span>
+        <span class="brow-bar"><span class="progress"><i style="width:${pct}%"></i></span><span class="num small muted">${x.filled}/${x.all}</span></span></span>${tag}</button>
+        <button class="btn sm ghost" data-edit="${b.blockId}" aria-label="แก้บล็อก"><i class="fas fa-pen"></i></button></div>`;
     };
-    const orders = d.orders.filter(o => o.status !== 'cancelled').slice(0, 5);
+
     app.innerHTML = `
-      ${S.me.isAdmin ? `<div class="card tap admin-link" data-go="admin"><div class="card-head"><div class="ic"><i class="fas fa-user-shield"></i></div><div style="flex:1"><div class="card-title" style="color:var(--purple)">หน้า Admin</div><div class="muted small">ตรวจสลิป · รับงาน · ดาวน์โหลด CSV</div></div><i class="fas fa-chevron-right chev"></i></div></div>` : ''}
-      <h2><i class="fas fa-layer-group"></i> บล็อก / rotation</h2>
-      ${blocks.length ? blocks.map(card).join('') : `<div class="card empty"><div class="ic"><i class="fas fa-layer-group"></i></div><b>ยังไม่มีบล็อก</b><span class="small">ตั้งค่าบล็อกครั้งเดียวต่อ rotation แล้วเพิ่มเคสได้เรื่อย ๆ</span><div class="btns"><button class="btn" data-go="block"><i class="fas fa-sliders"></i> ตั้งค่าบล็อกแรก</button></div></div>`}
-      ${blocks.length ? `<button class="btn ghost block" data-go="block"><i class="fas fa-plus"></i> เพิ่มบล็อกใหม่</button>` : ''}
-      ${orders.length ? `<h2><i class="fas fa-paper-plane"></i> งานสั่งกรอก</h2><div class="card">${orders.map(o => {
-        const b = blockById(o.blockId) || {};
-        return `<div class="list-item"><div class="between"><div><b class="mono" style="color:var(--navy);font-size:14px">${esc(o.orderId)}</b><div class="muted">${esc(b.course || '')} · ${o.caseCount} เคส${Number(o.amount) ? ' · ' + o.amount + ' บาท' : ''}</div>
-          ${o.note ? `<div class="miss">${esc(o.note)}</div>` : ''}</div><span class="badge ${STATUS_BADGE[o.status] || ''}">${esc(o.statusText)}</span></div>
-          ${o.status === 'pending_slip' ? `<div class="btns"><button class="btn sm wine" data-pay="${o.orderId}"><i class="fas fa-qrcode"></i> ชำระเงิน / ดู QR</button></div>` : ''}</div>`;
-      }).join('')}</div>` : ''}
-      ${archived.length ? `<details><summary>บล็อกที่เก็บแล้ว (${archived.length})</summary>${archived.map(card).join('')}</details>` : ''}
+      ${S.me.isAdmin ? `<button class="card tap admin-link" data-go="admin"><div class="card-head"><div class="ic"><i class="fas fa-user-shield"></i></div><div style="flex:1;text-align:left"><div class="card-title" style="color:var(--purple)">หน้า Admin</div><div class="muted small">ตรวจสลิป · รับงาน · ดาวน์โหลด CSV</div></div><i class="fas fa-chevron-right chev"></i></div></button>` : ''}
+      ${hero}${kpis}${todoHtml}${status}${orderHtml}
+      <div class="sec-h outside"><h3>บล็อก / rotation</h3><button class="link" data-go="block"><i class="fas fa-plus"></i> บล็อกใหม่</button></div>
+      ${blocks.length ? `<section class="card flush">${blocks.map(brow).join('')}</section>` : ''}
+      ${archived.length ? `<details><summary>บล็อกที่เก็บแล้ว (${archived.length})</summary><section class="card flush" style="margin-top:10px">${archived.map(brow).join('')}</section></details>` : ''}
       <p class="foot"><i class="fas fa-user"></i> ${esc(S.me.user.fullName)} · ปี ${esc(S.me.user.year)} · <a href="#" data-go="register">แก้ข้อมูล</a></p>`;
     app.onclick = e => {
-      const t = e.target.closest('[data-go],[data-edit],[data-list],[data-add],[data-order],[data-pay]');
-      if (!t) return;
+      const t = e.target.closest('[data-go],[data-edit],[data-list],[data-add],[data-order],[data-pay],[data-case],[data-act]');
+      if (!t || t.disabled) return;
       e.preventDefault();
       if (t.dataset.go) go(t.dataset.go);
       else if (t.dataset.edit) go('block', { id: t.dataset.edit });
@@ -223,9 +306,10 @@
       else if (t.dataset.add) go('case', { block: t.dataset.add });
       else if (t.dataset.order) go('order', { block: t.dataset.order });
       else if (t.dataset.pay) go('order', { o: t.dataset.pay });
+      else if (t.dataset.case) go('case', { id: t.dataset.case });
+      else if (t.dataset.act === 'emr') { if (inLine) liff.closeWindow(); else toast('ส่งรูป EMR ในแชท LINE ของ StupidMED ได้เลย'); }
     };
-    if (blocks.length) bottom(`<button class="btn" id="bAdd"><i class="fas fa-plus"></i> เพิ่มเคส</button><button class="btn wine" id="bOrder"><i class="fas fa-paper-plane"></i> สั่งกรอก</button>`);
-    if ($('#bAdd')) { $('#bAdd').onclick = () => go('case'); $('#bOrder').onclick = () => go('order'); }
+    tabbar('home');
   };
 
   // ------------------------------------------------------------ ลงทะเบียน
@@ -469,25 +553,58 @@
     const d = S.dash;
     const blocks = d.blocks.slice().reverse();
     let bid = p.block || (activeBlocks()[0] || {}).blockId || '';
+    let filt = p.f || 'all', q = '', built = false;
+    const FILTERS = [['all', 'ทั้งหมด'], ['bad', 'ไม่ครบ'], ['ready', 'พร้อมสั่ง'], ['ordered', 'สั่งแล้ว'], ['filled', 'กรอกแล้ว']];
+    const kind = c => c.status === 'filled' ? 'filled' : c.status === 'ordered' ? 'ordered' : c.missing.length ? 'bad' : 'ready';
+    const pt = c => c.ptType === 'ผู้ป่วยนอก' ? '<span class="tag amber">OPD</span>' : '<span class="tag blue">IPD</span>';
+    function row(c) {
+      const k = kind(c);
+      if (k === 'filled') return `<button class="crow filled" data-id="${c.caseId}"><span class="crow-ok"><i class="fas fa-check"></i></span>
+        <span class="crow-b"><b>${esc(c.diagnosis || '—')}</b><span class="muted small num">HN ${esc(c.hn)} · ${esc(c.icd10 || '')} · ${range(c.careStart, c.careEnd)}</span></span></button>`;
+      const badge = k === 'ordered' ? '<span class="badge warn">สั่งแล้ว</span>' : k === 'bad' ? `<span class="badge bad">ขาด ${c.missing.length}</span>` : '<span class="badge ok">ครบ</span>';
+      return `<button class="crow ${k}" data-id="${c.caseId}"><span class="crow-b">
+        <span class="crow-top">${c.hn ? `<span class="hn mono">HN ${esc(c.hn)}</span>` : '<span class="hn none">ไม่มี HN</span>'}${pt(c)}<span class="muted small num">${range(c.careStart, c.careEnd)}</span></span>
+        <b class="crow-dx${c.diagnosis ? '' : ' none'}">${esc(c.diagnosis || 'ยังไม่มี Diagnosis')}</b>
+        <span class="chips">${c.icd10 ? `<code class="mono pill">${esc(c.icd10)}</code>` : ''}${c.advisor ? `<span class="tag gray">${esc(c.advisor)}</span>` : ''}</span>
+        ${k === 'bad' ? `<span class="miss"><i class="fas fa-triangle-exclamation"></i>ขาด: ${esc(c.missing.join(', '))}</span>` : ''}</span>${badge}</button>`;
+    }
     function draw() {
       const b = blockById(bid);
-      const cs = d.cases.filter(c => c.blockId === bid).sort((a, x) => (x.careStart || '').localeCompare(a.careStart || ''));
-      const badge = c => c.status === 'filled' ? '<span class="badge ok">กรอกแล้ว</span>' : c.status === 'ordered' ? '<span class="badge">สั่งแล้ว</span>'
-        : c.missing.length ? `<span class="badge warn">ขาด ${c.missing.length}</span>` : '<span class="badge ok">ครบ</span>';
-      app.innerHTML = `
-        <select id="bsel">${blocks.map(x => `<option value="${x.blockId}"${x.blockId === bid ? ' selected' : ''}>${esc(x.course)} ${esc(x.courseName)}${x.archived === '1' ? ' (เก็บแล้ว)' : ''}</option>`).join('')}</select>
-        <div class="muted small" style="margin:8px 2px 12px">${b ? '<i class="fas fa-calendar-days"></i> ' + range(b.rotStart, b.rotEnd) + ' · ' + cs.length + ' เคส' : ''}</div>
-        ${cs.length ? `<div class="card">${cs.map(c => `<div class="list-item tap ${c.status === 'filled' ? 'done' : c.status === 'open' && c.missing.length ? 'hl' : ''}" data-id="${c.caseId}">
-          <div class="between"><div style="min-width:0"><span class="hn">HN ${esc(c.hn)}</span> <span class="tag">${esc(c.ptType === 'ผู้ป่วยนอก' ? 'OPD' : 'IPD')}</span> <span class="muted small">${range(c.careStart, c.careEnd)}</span>
-          <div style="margin-top:2px">${esc(c.diagnosis || '—')} ${c.icd10 ? `<code class="mono pill">${esc(c.icd10)}</code>` : ''}</div>
-          ${c.status === 'open' && c.missing.length ? `<div class="miss"><i class="fas fa-triangle-exclamation"></i>ขาด: ${esc(c.missing.join(', '))}</div>` : ''}</div>${badge(c)}</div></div>`).join('')}</div>`
-          : `<div class="card empty"><div class="ic"><i class="fas fa-notes-medical"></i></div><b>ยังไม่มีเคสในบล็อกนี้</b></div>`}`;
-      $('#bsel').onchange = () => { bid = $('#bsel').value; history.replaceState(null, '', '?p=cases&block=' + bid); draw(); };
+      const all = d.cases.filter(c => c.blockId === bid).sort((a, x) => (x.careStart || '').localeCompare(a.careStart || ''));
+      const cnt = { all: all.length }; FILTERS.slice(1).forEach(([k]) => { cnt[k] = all.filter(c => kind(c) === k).length; });
+      const ql = q.toLowerCase();
+      const cs = all.filter(c => (filt === 'all' || kind(c) === filt) && (!ql || [c.hn, c.diagnosis, c.icd10].some(v => String(v || '').toLowerCase().includes(ql))));
+      const groups = [['bad', 'ต้องแก้ก่อนสั่ง'], ['ready', 'พร้อมสั่งกรอก'], ['ordered', 'สั่งแล้ว รอทีมงานกรอก'], ['filled', 'กรอกแล้ว']]
+        .map(([k, t]) => [k, t, cs.filter(c => kind(c) === k)]).filter(g => g[2].length);
+      if (!built) {
+        built = true;
+        app.innerHTML = `
+        <section class="card blockhead">
+          <select id="bsel" aria-label="เลือกบล็อก">${blocks.map(x => `<option value="${x.blockId}"${x.blockId === bid ? ' selected' : ''}>${esc(x.course)} ${esc(x.courseName)}${x.archived === '1' ? ' (เก็บแล้ว)' : ''}</option>`).join('')}</select>
+          <div class="muted small" id="bmeta" style="margin-top:8px"></div>
+          <label class="search"><i class="fas fa-magnifying-glass"></i><input id="q" placeholder="ค้นหา HN, Diagnosis, ICD-10" aria-label="ค้นหาเคส" autocomplete="off"></label>
+        </section>
+        <div class="filters" id="flt"></div><div id="clist"></div>`;
+        $('#bsel').onchange = () => { bid = $('#bsel').value; filt = 'all'; history.replaceState(null, '', '?p=cases&block=' + bid); draw(); };
+        $('#q').oninput = () => { q = $('#q').value; draw(); };
+      }
+      $('#bmeta').innerHTML = b ? `<i class="fas fa-calendar-days"></i> ${range(b.rotStart, b.rotEnd)} · <i class="fas fa-location-dot"></i> ${esc(optText(O.site, b.site))} <a href="#" data-edit="${b.blockId}" style="float:right">แก้บล็อก</a>` : '';
+      $('#flt').innerHTML = FILTERS.map(([k, t]) => `<button class="chip${k === filt ? ' on' : ''}${k === 'bad' && cnt.bad ? ' warn' : ''}" data-f="${k}">${t} <b>${cnt[k]}</b></button>`).join('');
+      $('#clist').innerHTML = groups.length ? groups.map(([k, t, list]) => `<div class="grp-h">${t} (${list.length})</div><div class="clist">${list.map(row).join('')}</div>`).join('')
+          : `<div class="card empty"><div class="ic"><i class="fas fa-notes-medical"></i></div><b>${all.length ? 'ไม่พบเคสตามที่เลือก' : 'ยังไม่มีเคสในบล็อกนี้'}</b>${all.length ? '' : '<span class="small">ส่งรูป EMR ในแชท หรือกดเพิ่มเคส</span>'}</div>`;
+      const ready = cnt.ready;
+      $('#ordSum').innerHTML = ready ? `<b class="num">พร้อมสั่ง ${ready} เคส</b><span>ทีมงานกรอก SMART ให้ · ส่งสลิปในแชท</span>` : `<b>ยังไม่มีเคสพร้อมสั่ง</b><span>${cnt.bad ? 'เติมข้อมูลเคสที่ไม่ครบก่อน' : 'เพิ่มเคสหรือส่งรูป EMR'}</span>`;
+      $('#ord').disabled = !ready;
     }
-    if (!blocks.length) { app.innerHTML = '<div class="card empty"><div class="ic"><i class="fas fa-layer-group"></i></div><b>ยังไม่มีบล็อก</b></div>'; return; }
+    if (!blocks.length) { app.innerHTML = '<div class="card empty"><div class="ic"><i class="fas fa-layer-group"></i></div><b>ยังไม่มีบล็อก</b><div class="btns"><button class="btn" id="mk">ตั้งค่าบล็อก</button></div></div>'; app.onclick = null; $('#mk').onclick = () => go('block'); return; }
+    const bar = bottom(`<div class="ordbar-t" id="ordSum"></div><button class="btn sm ghost" id="add" aria-label="เพิ่มเคส"><i class="fas fa-plus"></i></button><button class="btn" id="ord"><i class="fas fa-paper-plane"></i> สั่งกรอก</button>`);
+    bar.classList.add('ordbar');
     draw();
-    app.onclick = e => { const t = e.target.closest('[data-id]'); if (t) go('case', { id: t.dataset.id }); };
-    bottom(`<button class="btn" id="add"><i class="fas fa-plus"></i> เพิ่มเคส</button><button class="btn wine" id="ord"><i class="fas fa-paper-plane"></i> สั่งกรอก</button>`);
+    app.onclick = e => {
+      const f = e.target.closest('[data-f]'); if (f) { filt = f.dataset.f; return draw(); }
+      const ed = e.target.closest('[data-edit]'); if (ed) { e.preventDefault(); return go('block', { id: ed.dataset.edit }); }
+      const t = e.target.closest('[data-id]'); if (t) go('case', { id: t.dataset.id });
+    };
     $('#add').onclick = () => go('case', { block: bid });
     $('#ord').onclick = () => go('order', { block: bid });
   };
@@ -605,19 +722,42 @@
     const inLine = window.liff && liff.isInClient && liff.isInClient();
     const order = { slip_review: 0, paid: 1, in_progress: 2, pending_slip: 3 };
     if (f === 'active') list.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
+    const act = AC['L:active'] || (f === 'active' ? list0 : null);
+    const n = st => act ? act.filter(o => o.status === st).length : '—';
+    const kpi = (cls, ic, label, v, sub) => `<div class="kpi"><div class="kpi-h"><span class="kpi-ic ${cls}"><i class="fas fa-${ic}"></i></span>${label}</div><b class="${cls}">${v}</b><span>${sub}</span></div>`;
+    const todo = act ? [
+      ...act.filter(o => o.status === 'slip_review').map(o => ({ cls: 'red', t: `ตรวจสลิป ${esc(o.orderId)}`, sub: `${esc(o.userName)} · ${Number(o.amount) || 0} บาท`, tag: 'สลิป', o: o.orderId })),
+      ...act.filter(o => o.status === 'paid' && !o.assignee).map(o => ({ cls: 'amber', t: `รับงาน ${esc(o.orderId)}`, sub: `${esc(o.course)} · ${o.caseCount} เคส · ยังไม่มีคนรับ`, tag: 'รอรับ', o: o.orderId })),
+    ] : [];
+    const actBtn = o => o.status === 'slip_review' ? '<span class="tag purple">ตรวจสลิป</span>' : o.status === 'paid' ? '<span class="tag blue">รับงาน</span>' : o.status === 'in_progress' ? '<span class="tag ok">CSV</span>' : '<span class="tag gray">ดู</span>';
     app.innerHTML = `
       ${inLine ? `<div class="box infobox"><i class="fas fa-desktop"></i><div>ดาวน์โหลด CSV สะดวกกว่าบนคอม <a href="#" id="ext">เปิดในเบราว์เซอร์</a></div></div>` : ''}
+      <section class="kpis four">
+        ${kpi('red', 'receipt', 'สลิปรอตรวจ', n('slip_review'), 'รอแอดมินดู')}
+        ${kpi('blue', 'hand', 'รอรับงาน', n('paid'), 'ชำระแล้ว')}
+        ${kpi('amber', 'clock', 'กำลังกรอก', n('in_progress'), 'มีคนรับแล้ว')}
+        ${kpi('navy', 'notes-medical', 'เคสในคิว', act ? act.filter(o => o.status !== 'pending_slip').reduce((s, o) => s + (Number(o.caseCount) || 0), 0) : '—', 'ยังไม่เสร็จ')}
+      </section>
+      ${todo.length ? `<section class="card flush"><div class="sec-h pad"><h3>ต้องทำตอนนี้ <span class="count">${todo.length}</span></h3></div>
+        ${todo.map(x => `<button class="todo ${x.cls}" data-o="${esc(x.o)}"><span class="todo-t"><b>${x.t}</b><span>${x.sub}</span></span><span class="todo-tag">${x.tag}</span><i class="fas fa-chevron-right chev"></i></button>`).join('')}</section>` : ''}
+      <div class="sec-h outside"><h3>คิวงานสั่งกรอก</h3></div>
       <div class="filters">${ADMIN_FILTERS.map(([k, t]) => `<button class="chip${k === f ? ' on' : ''}" data-f="${k}">${t}</button>`).join('')}</div>
-      ${list.length ? list.map(o => `<div class="card tap" data-o="${esc(o.orderId)}">
-        <div class="between"><div><b class="mono" style="color:var(--navy);font-size:14px">${esc(o.orderId)}</b> <span class="badge ${STATUS_BADGE[o.status] || ''}">${esc(o.statusText)}</span>
-        <div><b>${esc(o.userName)}</b> <span class="muted">ปี ${esc(o.year)}${o.studentId ? ' · ' + esc(o.studentId) : ''}</span></div>
-        <div class="muted small">${esc(o.course)} ${esc(o.courseName)} · ${o.caseCount} เคส · ${Number(o.amount) || 0} บาท</div>
-        ${o.assignee ? `<div class="muted small"><i class="fas fa-user-check"></i> ${esc(o.assignee)}</div>` : ''}</div><i class="fas fa-chevron-right chev"></i></div></div>`).join('') : '<div class="card empty"><div class="ic"><i class="fas fa-mug-hot"></i></div><b>ไม่มีงาน</b></div>'}`;
+      ${list.length ? `<div class="card flush"><table class="otable"><thead><tr><th>งาน</th><th>ผู้ใช้</th><th>วิชา</th><th>เคส</th><th>ยอด</th><th>สถานะ</th><th></th></tr></thead><tbody>
+        ${list.map(o => `<tr class="${o.status === 'slip_review' ? 'hl' : ''}" data-o="${esc(o.orderId)}" tabindex="0">
+          <td data-l="งาน"><b class="mono">${esc(o.orderId)}</b></td>
+          <td data-l="ผู้ใช้"><b>${esc(o.userName)}</b> <span class="muted small">ปี ${esc(o.year)}</span>${o.assignee ? `<div class="muted small"><i class="fas fa-user-check"></i> ${esc(o.assignee)}</div>` : ''}</td>
+          <td data-l="วิชา">${esc(o.course)} <span class="muted small">${esc(o.courseName)}</span></td>
+          <td data-l="เคส" class="num">${o.caseCount}</td><td data-l="ยอด" class="num">${Number(o.amount) || 0} บาท</td>
+          <td data-l="สถานะ"><span class="badge ${STATUS_BADGE[o.status] || ''}">${esc(o.statusText)}</span></td>
+          <td class="octa">${actBtn(o)}<i class="fas fa-chevron-right chev"></i></td></tr>`).join('')}</tbody></table></div>`
+        : '<div class="card empty"><div class="ic"><i class="fas fa-mug-hot"></i></div><b>ไม่มีงาน</b></div>'}`;
     app.onclick = e => {
       const c = e.target.closest('[data-f]'); if (c) return go('admin', { f: c.dataset.f }, true);
       const t = e.target.closest('[data-o]'); if (t) return go('admin', { o: t.dataset.o });
       if (e.target.id === 'ext') { e.preventDefault(); liff.openWindow({ url: location.href, external: true }); }
     };
+    app.onkeydown = e => { const t = e.target.closest && e.target.closest('tr[data-o]'); if (t && e.key === 'Enter') go('admin', { o: t.dataset.o }); };
+    if (!AC['L:active'] && f !== 'active') api('adminOrders', { status: 'active' }).then(l => { AC['L:active'] = l; if (params().p === 'admin' && !params().o && (params().f ?? 'active') === f) drawAdminList(f, AC['L:' + f] || list0); }).catch(() => {});
   }
 
   async function adminOrder(orderId) {
