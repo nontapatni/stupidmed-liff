@@ -1375,7 +1375,7 @@
         <div class="card">
           <div class="sec-h"><h3>ใครได้สิทธิ์</h3></div>
           <div class="seg" id="pwho"><button type="button" data-who="all" class="${v.who !== 'new' ? 'on' : ''}">ทุกคน</button><button type="button" data-who="new" class="${v.who === 'new' ? 'on' : ''}">สมาชิกใหม่</button></div>
-          <div class="hint">${v.who === 'new' ? 'ได้สิทธิ์ตอนลงทะเบียนช่วงที่โปรเปิด (รายคน) — คนที่สมัครก่อนเปิดโปรไม่ได้ · ได้แล้วใช้ได้แม้โปรหมดเขต (จนกว่าจะใช้ หรือปิดโปร)' : 'ทุกคนที่ลงทะเบียนแล้ว'}</div>
+          <div class="hint">${v.who === 'new' ? 'ได้สิทธิ์ตอนลงทะเบียนช่วงที่โปรเปิด (รายคน) — คนที่สมัครก่อนเปิดโปรไม่ได้ · ใช้ได้จนโปรหมดเขต' : 'ทุกคนที่ลงทะเบียนแล้ว'}</div>
           <label>ชั้นปี <span class="muted small">(ไม่เลือก = ทุกปี)</span></label>
           <div class="chips">${['4', '5', '6'].map(y => `<button type="button" class="chip${ys.has(y) ? ' on' : ''}" data-yr="${y}">ปี ${y}</button>`).join('')}</div>
           <label>กลุ่ม rotation <span class="muted small">(ไม่เลือก = ทุกกลุ่ม)</span></label>
