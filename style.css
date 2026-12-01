@@ -834,3 +834,7 @@ details.past { margin-top: 18px; }
   .bgrid .bcard { margin: 0; display: flex; flex-direction: column; } .bgrid .bc-acts { margin-top: auto; }
   .clist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 }
+
+/* ป้าย IPD ชมพู / OPD ฟ้า — ตรงกับการ์ดใน LINE (Pai 1 ธ.ค.) */
+.tag.ipd { background: #d9487c; color: #fff; }
+.tag.opd { background: #2f80d1; color: #fff; }

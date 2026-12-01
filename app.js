@@ -656,7 +656,7 @@
     let filt = p.f || 'all', q = '', built = false;
     const FILTERS = [['all', 'ทั้งหมด'], ['bad', 'ไม่ครบ'], ['ready', 'พร้อมสั่ง'], ['ordered', 'สั่งแล้ว'], ['filled', 'กรอกแล้ว']];
     const kind = c => c.status === 'filled' ? 'filled' : c.status === 'ordered' ? 'ordered' : c.missing.length ? 'bad' : 'ready';
-    const pt = c => c.ptType === 'ผู้ป่วยนอก' ? '<span class="tag amber">OPD</span>' : c.ptType === 'ผู้ป่วยใน' ? '<span class="tag blue">IPD</span>' : '<span class="tag gray">ไม่ระบุ</span>';
+    const pt = c => c.ptType === 'ผู้ป่วยนอก' ? '<span class="tag opd">OPD</span>' : c.ptType === 'ผู้ป่วยใน' ? '<span class="tag ipd">IPD</span>' : '<span class="tag gray">ไม่ระบุ</span>';
     function row(c) {
       const k = kind(c);
       if (k === 'filled') return `<button class="crow filled" data-id="${c.caseId}"><span class="crow-ok"><i class="fas fa-check"></i></span>
@@ -930,6 +930,7 @@
 
   const initial = n => esc(String(n || '?').trim().charAt(0).toUpperCase());
   const ptShort = c => c.ptType === 'ผู้ป่วยนอก' ? 'OPD' : c.ptType === 'ผู้ป่วยใน' ? 'IPD' : 'ไม่ระบุ';
+  const ptCls = c => c.ptType === 'ผู้ป่วยนอก' ? 'opd' : c.ptType === 'ผู้ป่วยใน' ? 'ipd' : 'gray';   // IPD ชมพู / OPD ฟ้า (Pai 1 ธ.ค.)
 
   async function adminUsers(p) {
     const seq = viewSeq;
@@ -1457,7 +1458,7 @@
     const caseRow = c => `<label class="urow${c.locked ? ' locked' : ''}">
         <input type="checkbox" class="ck" data-c="${esc(c.caseId)}" data-cb="${esc(c.blockId)}"${c.locked ? ' disabled' : ''}>
         <span class="ubody">
-          <span class="uname"><b class="mono">HN ${esc(c.hn)}</b><span class="tag ${c.ptType ? 'blue' : 'gray'}">${ptShort(c)}</span>
+          <span class="uname"><b class="mono">HN ${esc(c.hn)}</b><span class="tag ${ptCls(c)}">${ptShort(c)}</span>
             ${c.status === 'open' ? (c.missing.length ? '<span class="tag amber">ยังไม่ครบ</span>' : '<span class="tag ok">พร้อมสั่ง</span>') : `<span class="tag gray">${c.status === 'filled' ? 'กรอกแล้ว' : 'สั่งแล้ว'}</span>`}</span>
           <span class="small">${esc(c.diagnosis || 'ไม่มี Dx')}${c.icd10 ? ` <span class="mono muted">${esc(c.icd10)}</span>` : ''}</span>
           <span class="muted small">${range(c.careStart, c.careEnd)}</span>
@@ -1718,7 +1719,7 @@
         ${d.cases.map((c, i) => `<div class="od-case">
           <span class="od-n">${i + 1}</span>
           <div class="od-cb">
-            <div class="od-c1"><b class="mono">HN ${esc(c.hn)}</b><span class="tag ${c.ptType === 'ผู้ป่วยนอก' ? 'amber' : c.ptType === 'ผู้ป่วยใน' ? 'blue' : 'gray'}">${ptShort(c)}</span><span class="muted small">${range(c.careStart, c.careEnd)}</span></div>
+            <div class="od-c1"><b class="mono">HN ${esc(c.hn)}</b><span class="tag ${ptCls(c)}">${ptShort(c)}</span><span class="muted small">${range(c.careStart, c.careEnd)}</span></div>
             <div class="od-dx">${esc(c.diagnosis || 'ไม่มี Dx')}</div>
             <div class="od-c3"><span class="mono">${esc(c.icd10 || '—')}</span> · กลุ่ม ${esc(c.diseaseGroup || '—')}${c.advisor && c.advisor !== b.advisor ? ' · ' + esc(c.advisor) : ''}</div>
             ${c.missing.length ? `<div class="miss">ขาด: ${esc(c.missing.join(', '))}</div>` : ''}
