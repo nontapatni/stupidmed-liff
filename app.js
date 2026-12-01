@@ -151,6 +151,7 @@
     const page = p.p || 'home';
     $('#title').textContent = TITLES[page] || TITLES.home;
     $('#backBtn').hidden = page === 'home';
+    headNav(page, p);
     document.querySelectorAll('.sticky-bottom').forEach(n => n.remove());
     document.body.classList.toggle('wide', page === 'admin');
     app.onkeydown = null; app.oninput = null; app.onchange = null;
@@ -163,6 +164,31 @@
       if (seq !== viewSeq) return;   // ผู้ใช้เปลี่ยนหน้าไปแล้ว
       app.innerHTML = `<div class="card"><b>เกิดข้อผิดพลาด</b><div class="muted">${esc(e.message)}</div><div class="btns"><button class="btn" onclick="location.reload()">ลองใหม่</button></div></div>`;
     }
+  }
+  /** ทางลัดบนหัวเว็บ (Pai 1 ธ.ค.) — หน้าผู้ใช้: หน้าแรก / เคส / เพิ่มเคส / สั่งกรอก (+ Admin) · หน้า Admin: คิวงาน / ผู้ใช้ / โปร / ภาพรวม / หน้าผู้ใช้ */
+  function headNav(page, p) {
+    const n = $('#hnav');
+    if (!n) return;
+    if (!S.me || !S.me.user) { n.innerHTML = ''; n.onclick = null; return; }
+    const b = (pg, ic, label, q, on) => `<button class="hn${on ? ' on' : ''}" data-hn="${pg}" data-hq="${esc(JSON.stringify(q || {}))}" title="${label}" aria-label="${label}"><i class="fas fa-${ic}"></i></button>`;
+    let h;
+    if (page === 'admin') {
+      const t = p.t || (p.o || p.u ? '' : 'orders');
+      h = b('admin', 'list-check', 'คิวงาน', {}, t === 'orders') + b('admin', 'users', 'ผู้ใช้ทั้งหมด', { t: 'users' }, t === 'users' || !!p.u) +
+        b('admin', 'tags', 'โปร', { t: 'promos' }, t === 'promos') + b('admin', 'chart-column', 'ภาพรวม', { t: 'stats' }, t === 'stats') +
+        b('home', 'house', 'หน้าผู้ใช้', {}, false);
+    } else {
+      h = b('home', 'house', 'หน้าแรก', {}, page === 'home') + b('cases', 'list-ul', 'เคสของฉัน', {}, page === 'cases') +
+        b('case', 'plus', 'เพิ่มเคส', {}, page === 'case' && !p.c && !p.id && !p.draft) + b('order', 'paper-plane', 'สั่งกรอก', {}, page === 'order') +
+        (S.me.isAdmin ? b('admin', 'shield-halved', 'Admin', {}, false) : '');
+    }
+    n.innerHTML = h;
+    n.onclick = e => {
+      const x = e.target.closest('[data-hn]');
+      if (!x || x.classList.contains('on')) return;
+      let q = {}; try { q = JSON.parse(x.dataset.hq || '{}'); } catch (err) {}
+      go(x.dataset.hn, q);
+    };
   }
   function bottom(html) {
     const d = document.createElement('div');
@@ -722,10 +748,11 @@
         h = `<div class="box warnbox"><i class="fas fa-ban"></i><div>${esc(q.error)}${od ? ` <a href="#" data-pay="${od}">ดูงาน</a>` : ''}</div></div>`;
       } else {
         const p = q.parent;
+        if (q.afterFree) h += `<div class="box infobox"><i class="fas fa-gift"></i><div>${esc(q.afterFreeText || 'บล็อกนี้ใช้สิทธิ์กรอกฟรีไปแล้ว — เคสที่สั่งเพิ่มคิดราคาปกติ')}</div></div>`;
         if (q.mode === 'merge' && p) h += `<div class="box infobox"><i class="fas fa-layer-group"></i><div><b>รวมเป็นงานเดียวกัน</b><br>รวมเข้างาน ${esc(p.orderId)} ที่ยังไม่โอน → รวม ${p.caseCount + q.ready} เคส${q.amount ? ` ยอดใหม่ทั้งงาน ${bt(q.amount)} บาท` : ''}${q.parentPromo ? ` (ราคาตาม${esc(q.parentPromo)})` : ''}</div></div>`;
         if (q.mode === 'topup' && p) h += `<div class="box infobox"><i class="fas fa-layer-group"></i><div><b>รวมเป็นงานเดียวกัน</b><br>งาน ${esc(p.orderId)} ${esc(p.statusText)} — ${q.amount ? `โอนเพิ่ม ${bt(q.amount)} บาท แล้ว` : ''}ระบบรวมเคสเข้างานเดิมให้${q.parentPromo ? ` (ราคาตาม${esc(q.parentPromo)})` : ''}</div></div>`;
         if (q.promo) h += `<div class="promo-hit"><span class="ph-ic"><i class="fas fa-tags"></i></span><div><b>${esc(q.promo.name)}</b><span>${q.promo.free ? 'กรอกฟรีทั้งงาน ไม่ต้องโอน' : `${esc(q.promo.text || '')} · ลด ${bt(q.promo.discount)} บาท`}</span>
-            ${q.promo.free && q.skipped ? `<span class="warn-t">สิทธิ์ฟรีสั่งได้ครั้งเดียว — อีก ${q.skipped} เคสที่ยังไม่ครบจะสั่งเพิ่มในบล็อกนี้ไม่ได้</span>` : ''}</div></div>`;
+            ${q.promo.free && q.skipped ? `<span class="warn-t">ใช้สิทธิ์ฟรีได้ครั้งเดียว — อีก ${q.skipped} เคสที่ยังไม่ครบ ถ้าสั่งเพิ่มทีหลังคิดราคาปกติ</span>` : ''}</div></div>`;
         const other = (q.promos || []).filter(x => !q.promo || x.id !== q.promo.id);
         if (other.length) h += `<div class="promo-other">${other.map(x => `<div><i class="fas fa-tag"></i> <b>${esc(x.name)}</b> ${esc(x.text)}${x.why ? ` — <span class="muted">${esc(x.why)}</span>` : ' — <span class="muted">ใช้โปรที่คุ้มกว่าแล้ว</span>'}</div>`).join('')}</div>`;
       }
@@ -1269,7 +1296,7 @@
       ${noPrice ? '<div class="box infobox"><i class="fas fa-circle-info"></i><div>ยังไม่ได้ตั้งราคา (Settings: pricePerCase / minPrice) — โปรลด % / ลดบาท ยังไม่มีผลจนกว่าจะตั้งราคา (โปรฟรีใช้ได้เลย)</div></div>' : ''}
       ${d.promos.length ? d.promos.map(card).join('') : `<div class="card empty"><div class="ic"><i class="fas fa-tags"></i></div><b>ยังไม่มีโปร</b><span class="small">เริ่มจากแบบสำเร็จรูปได้เลย</span>
           <div class="chips" style="justify-content:center">${tplChips()}</div></div>`}
-      <p class="foot">สมาชิกใหม่ = ยังไม่เคยมีงานสั่งกรอก (เช็กข้ามบัญชี LINE ด้วยรหัสนิสิต) · งานที่ยกเลิกไม่นับสิทธิ์</p>`;
+      <p class="foot">สมาชิกใหม่ = ได้สิทธิ์ตอนลงทะเบียนช่วงที่โปรเปิด (รายคน เช็กข้ามบัญชี LINE ด้วยรหัสนิสิต) · งานที่ยกเลิกไม่นับสิทธิ์</p>`;
     app.onclick = async e => {
       const tb = e.target.closest('[data-atab]'); if (tb) return atabGo(tb.dataset.atab);
       if (e.target.closest('[data-new]')) return go('admin', { t: 'promos', id: 'new' });
@@ -1340,7 +1367,7 @@
           <label style="margin-top:4px">ชื่อโปร <span class="req">*</span></label><input data-k="name" value="${esc(v.name)}" maxlength="40" placeholder="เช่น ลดรับเปิดเทอม 20%">
           <label>ประเภท</label>
           <div class="seg four" id="ptype">${PTYPE.map(([k, t]) => `<button type="button" data-type="${k}" class="${v.type === k ? 'on' : ''}">${t}</button>`).join('')}</div>
-          ${v.type === 'free' ? '<div class="hint"><i class="fas fa-circle-info"></i>งานฟรีไม่ต้องโอน เข้าคิวกรอกทันที · บล็อกที่ใช้สิทธิ์ฟรีแล้วสั่งซ้ำไม่ได้</div>'
+          ${v.type === 'free' ? '<div class="hint"><i class="fas fa-circle-info"></i>งานฟรีไม่ต้องโอน เข้าคิวกรอกทันที · ฟรี 1 งาน — สั่งเคสเพิ่มในบล็อกเดิมทีหลังได้ คิดราคาปกติ</div>'
             : `<label>${v.type === 'percent' ? 'ลดกี่เปอร์เซ็นต์' : v.type === 'baht' ? 'ลดกี่บาท (ต่องาน)' : 'ราคาต่อเคส'} <span class="req">*</span></label>
                <div class="suffix"><input data-k="value" type="number" inputmode="decimal" min="0" value="${esc(v.value)}" placeholder="0"><span>${unit[v.type]}</span></div>`}
           <label>ข้อความเพิ่มเติมที่ผู้ใช้เห็น <span class="muted small">(ไม่บังคับ)</span></label><input data-k="desc" value="${esc(v.desc)}" maxlength="120" placeholder="เช่น ฉลองเปิดภาคเรียน">
@@ -1348,7 +1375,7 @@
         <div class="card">
           <div class="sec-h"><h3>ใครได้สิทธิ์</h3></div>
           <div class="seg" id="pwho"><button type="button" data-who="all" class="${v.who !== 'new' ? 'on' : ''}">ทุกคน</button><button type="button" data-who="new" class="${v.who === 'new' ? 'on' : ''}">สมาชิกใหม่</button></div>
-          <div class="hint">${v.who === 'new' ? 'เฉพาะคนที่ยังไม่เคยมีงานสั่งกรอก (งานที่ยกเลิกไม่นับ)' : 'ทุกคนที่ลงทะเบียนแล้ว'}</div>
+          <div class="hint">${v.who === 'new' ? 'ได้สิทธิ์ตอนลงทะเบียนช่วงที่โปรเปิด (รายคน) — คนที่สมัครก่อนเปิดโปรไม่ได้ · ได้แล้วใช้ได้แม้โปรหมดเขต (จนกว่าจะใช้ หรือปิดโปร)' : 'ทุกคนที่ลงทะเบียนแล้ว'}</div>
           <label>ชั้นปี <span class="muted small">(ไม่เลือก = ทุกปี)</span></label>
           <div class="chips">${['4', '5', '6'].map(y => `<button type="button" class="chip${ys.has(y) ? ' on' : ''}" data-yr="${y}">ปี ${y}</button>`).join('')}</div>
           <label>กลุ่ม rotation <span class="muted small">(ไม่เลือก = ทุกกลุ่ม)</span></label>
@@ -1467,6 +1494,7 @@
       </section>
       <div class="utool">
         <button class="btn sm light" id="selAll" type="button"><i class="fas fa-check-double"></i> เลือกทั้งหมดที่ลบได้</button>
+        <button class="btn sm light" id="selReady" type="button"><i class="fas fa-circle-check"></i> เลือกเคสพร้อมสั่ง</button>
         <button class="btn sm ghost" id="selNone" type="button">ล้าง</button>
         <label class="unotify"><input type="checkbox" id="notify" class="ck" checked> แจ้งผู้ใช้ในแชท</label>
       </div>
@@ -1476,7 +1504,11 @@
       <div class="sec-h outside"><h3>งานสั่งกรอก</h3><span class="muted small">${d.orders.length} งาน · ลบงานไม่ลบเคส</span></div>
       ${d.orders.length ? `<div class="card ublock"><div class="usub" style="border:0;margin:0;padding:0">${d.orders.map(orderRow).join('')}</div></div>` : '<div class="card empty small"><b>ไม่มีงาน</b></div>'}
       <div style="height:84px"></div>`;
-    const bar = bottom('<button class="btn danger" id="delSel" disabled><i class="fas fa-trash"></i> เลือกรายการที่จะลบ</button>');
+    const bar = bottom('<button class="btn light" id="csvSel" disabled><i class="fas fa-file-csv"></i> CSV</button>' +
+      '<button class="btn" id="jobSel" disabled><i class="fas fa-play"></i> สร้างงาน</button>' +
+      '<button class="btn danger" id="delSel" disabled><i class="fas fa-trash"></i> ลบ</button>');
+    // เคสที่เลือก (ติ๊กบล็อก = ทุกเคสในบล็อก) — ใช้ทำ CSV / สร้างงานกรอกเอง
+    const pickedCases = () => d.cases.filter(c => sel.c.has(c.caseId) || sel.b.has(c.blockId));
     const sync = () => {
       document.querySelectorAll('[data-c]').forEach(x => {
         const c = d.cases.find(y => y.caseId === x.dataset.c);
@@ -1490,7 +1522,12 @@
       const n = sel.b.size + nCases + sel.o.size;
       const btn = $('#delSel');
       btn.disabled = !n;
-      btn.innerHTML = n ? `<i class="fas fa-trash"></i> ลบ ${[sel.b.size ? sel.b.size + ' บล็อก' : '', nCases ? nCases + ' เคส' : '', sel.o.size ? sel.o.size + ' งาน' : ''].filter(Boolean).join(' · ')}` : '<i class="fas fa-trash"></i> เลือกรายการที่จะลบ';
+      btn.innerHTML = n ? `<i class="fas fa-trash"></i> ลบ ${[sel.b.size ? sel.b.size + ' บล็อก' : '', nCases ? nCases + ' เคส' : '', sel.o.size ? sel.o.size + ' งาน' : ''].filter(Boolean).join(' · ')}` : '<i class="fas fa-trash"></i> ลบ';
+      const pc = pickedCases(), pReady = pc.filter(c => c.status === 'open' && !c.missing.length);
+      $('#csvSel').disabled = !pc.length;
+      $('#csvSel').innerHTML = `<i class="fas fa-file-csv"></i> CSV${pc.length ? ' ' + pc.length : ''}`;
+      $('#jobSel').disabled = !pReady.length;
+      $('#jobSel').innerHTML = `<i class="fas fa-play"></i> สร้างงาน${pReady.length ? ' ' + pReady.length : ''}`;
     };
     app.onchange = e => {
       const x = e.target;
@@ -1502,9 +1539,10 @@
     app.onclick = e => {
       const op = e.target.closest('[data-open]'); if (op) { e.preventDefault(); return go('admin', { o: op.dataset.open }); }
       const ed = e.target.closest('[data-edit]'); if (ed) { e.preventDefault(); return go('admin', { u: uid, ec: ed.dataset.edit }); }
-      const t = e.target.closest('#selAll,#selNone');
+      const t = e.target.closest('#selAll,#selNone,#selReady');
       if (t) {
         sel.b.clear(); sel.c.clear(); sel.o.clear();
+        if (t.id === 'selReady') d.cases.filter(c => c.status === 'open' && !c.missing.length).forEach(c => sel.c.add(c.caseId));
         if (t.id === 'selAll') {
           d.blocks.filter(b => !b.locked).forEach(b => sel.b.add(b.blockId));
           d.cases.filter(c => !c.locked).forEach(c => sel.c.add(c.caseId));
@@ -1515,6 +1553,28 @@
         sync();
       }
     };
+    const dlCsv = f => {
+      const url = URL.createObjectURL(new Blob([f.csv], { type: 'text/csv;charset=utf-8' }));
+      const a = document.createElement('a'); a.href = url; a.download = f.csvName; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    };
+    const makeCsv = async (btn, order) => {
+      const pc = order ? pickedCases().filter(c => c.status === 'open' && !c.missing.length) : pickedCases();
+      if (!pc.length) return;
+      const nb = new Set(pc.map(c => c.blockId)).size;
+      if (order && !confirm(`สร้างงานกรอกเอง ${pc.length} เคส (${nb} บล็อก) ของ ${name}?\n• ไม่คิดเงิน · สถานะ "กำลังกรอก" ผู้รับงาน = คุณ\n• เคสเปลี่ยนเป็น "สั่งแล้ว" (ผู้ใช้แก้ไม่ได้)\n• กรอกเสร็จ → เปิดงานแล้วกด "กรอกเสร็จ" ผู้ใช้ได้แจ้งในแชท${$('#notify').checked ? '\n• แจ้งผู้ใช้ในแชทว่าทีมงานรับเคสไปกรอกแล้ว' : ''}`)) return;
+      busy(btn, true);
+      try {
+        const r = await api('adminMakeCsv', { userId: uid, caseIds: pc.map(c => c.caseId), order: !!order, notify: $('#notify').checked });
+        r.files.forEach((f, i) => setTimeout(() => dlCsv(f), i * 400));
+        const miss = r.files.reduce((a, f) => a.concat(f.missing || []), []);
+        toast(order ? `สร้างงานแล้ว ${r.files.map(f => f.orderId).join(', ')} · โหลด CSV ${r.files.length} ไฟล์` : `โหลด CSV ${r.files.length} ไฟล์ (${pc.length} เคส)`, !!(r.skipped.length || miss.length));
+        if (r.skipped.length || miss.length) alert([r.skipped.length ? 'ข้าม:\n' + r.skipped.join('\n') : '', miss.length ? 'ข้อมูลยังไม่ครบ (อยู่ใน CSV แต่ต้องเติมเอง):\n' + miss.join(', ') : ''].filter(Boolean).join('\n\n'));
+        if (order) { Object.keys(AC).forEach(k => delete AC[k]); go('admin', { u: uid }, true); } else busy(btn, false);
+      } catch (err) { toast(err.message, true); busy(btn, false); }
+    };
+    bar.querySelector('#csvSel').onclick = ev => makeCsv(ev.currentTarget, false);
+    bar.querySelector('#jobSel').onclick = ev => makeCsv(ev.currentTarget, true);
     bar.querySelector('#delSel').onclick = async ev => {
       const btn = ev.currentTarget;
       const caseIds = [...sel.c].filter(id => { const c = d.cases.find(x => x.caseId === id); return c && !sel.b.has(c.blockId); });

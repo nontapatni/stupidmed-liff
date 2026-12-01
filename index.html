@@ -14,13 +14,14 @@
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Sarabun:wght@400;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <header class="top">
     <button class="back" id="backBtn" hidden aria-label="ย้อนกลับ"><i class="fas fa-chevron-left"></i></button>
     <div class="logo"><img src="icon.png" alt="StupidMED"></div>
     <div class="title" id="title">StupidMED</div>
+    <nav class="hnav" id="hnav" aria-label="ทางลัด"></nav>
     <div class="who" id="who"></div>
   </header>
   <main id="app"><div class="loading">กำลังโหลด</div></main>
@@ -33,6 +34,6 @@
   </script>
   <script src="data.js?v=4"></script>
   <!-- icd.js / promptpay.js / vendor/qrcode.js โหลดเฉพาะตอนเปิดหน้าที่ใช้ (app.js → lib()) -->
-  <script src="app.js?v=18"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>

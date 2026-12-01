@@ -42,6 +42,14 @@ a { color: var(--blue-ink); }
 .top .title { font-weight: 700; font-size: 18px; color: var(--navy); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
 .top .who { font-size: 12px; font-weight: 600; color: var(--navy); background: var(--navy-50); padding: 4px 10px; border-radius: var(--r-pill); white-space: nowrap; }
 .top .who:empty { display: none; }
+/* ทางลัดบนหัวเว็บ */
+.hnav { display: flex; gap: 4px; flex: 0 0 auto; }
+.hnav:empty { display: none; }
+.hnav .hn { width: 34px; height: 34px; border-radius: var(--r-btn-sm); border: 1px solid var(--line); background: var(--surface-2); color: var(--navy);
+  font-size: 14px; cursor: pointer; display: grid; place-items: center; padding: 0; transition: background .15s var(--ease); }
+.hnav .hn:active { transform: scale(.96); }
+.hnav .hn.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+@media (max-width: 520px) { .hnav:not(:empty) ~ .who { display: none; } .hnav .hn { width: 32px; height: 32px; font-size: 13px; } .top { gap: 8px; } }
 .back { width: 36px; height: 36px; flex: 0 0 36px; border-radius: var(--r-btn-sm); border: 1px solid var(--line); background: var(--surface-2);
   color: var(--navy); font-size: 15px; cursor: pointer; display: grid; place-items: center; transition: background .15s var(--ease); }
 .back:active { transform: scale(.96); }
