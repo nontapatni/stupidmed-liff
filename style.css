@@ -552,3 +552,59 @@ input[type=checkbox].ck { -webkit-appearance: checkbox; appearance: auto; width:
 .rchip button:hover { background: var(--red-50); color: var(--red); }
 .seg.wrap { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
 .seg.wrap button { min-width: 0; }
+
+/* ---------- โปรโมชั่น (admin → โปร + หน้าสั่งกรอก) ---------- */
+.seg.four { display: grid; grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 420px) { .seg.four { grid-template-columns: repeat(2, 1fr); } }
+.pcard { padding: 14px; }
+.pcard.dim .pc-badge { filter: grayscale(.9); opacity: .65; }
+.pc-top { display: flex; gap: 12px; align-items: flex-start; }
+.pc-badge { flex: 0 0 64px; height: 64px; border-radius: var(--r); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #ff9a6b, var(--orange)); color: #fff; box-shadow: 0 6px 16px -6px rgba(252,115,60,.6); text-align: center; line-height: 1.1; }
+.pc-badge b { font-size: 17px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.pc-badge span { font-size: 10.5px; opacity: .92; margin-top: 2px; }
+.pc-badge.t-free { background: linear-gradient(135deg, var(--grad-start), var(--navy)); box-shadow: var(--lift); }
+.pc-badge.t-perCase { background: linear-gradient(135deg, var(--maroon-start), var(--maroon)); box-shadow: 0 6px 16px -6px rgba(45,65,70,.5); }
+.pc-badge.t-perCase b { font-size: 15px; }
+.pc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.pc-main > b { font-size: 15.5px; }
+.pc-main .chips { margin-top: 8px; }
+.code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; color: var(--amber-ink); background: var(--orange-50) !important; border-color: #ffd2bd; }
+.pc-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); text-align: center; }
+.pc-stats b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+.pc-stats b small { font-size: 12px; color: var(--text-3); font-weight: 500; }
+.pc-stats span { font-size: 11.5px; color: var(--text-3); }
+.pc-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pc-acts .btn:disabled { opacity: .5; }
+/* สวิตช์เปิด/ปิด */
+.switch { position: relative; flex: 0 0 auto; width: 48px; height: 28px; margin: 2px 0 0; cursor: pointer; }
+.switch input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; min-height: 0; margin: 0; cursor: pointer; z-index: 1; }
+.switch span { position: absolute; inset: 0; border-radius: var(--r-pill); background: var(--line-strong); transition: background .2s var(--ease); }
+.switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .2s var(--ease); }
+.switch input:checked + span { background: var(--navy); }
+.switch input:checked + span::after { transform: translateX(20px); }
+.switch input:focus-visible + span { box-shadow: var(--focus); }
+.switch input:disabled + span { opacity: .6; }
+/* ฟอร์มโปร */
+.suffix { position: relative; }
+.suffix input { padding-right: 84px; }
+.suffix span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--text-3); font-size: 13.5px; pointer-events: none; }
+.row.three > * { flex: 1 1 0; }
+.row.three label { white-space: nowrap; }
+.pv { background: var(--surface-2); }
+.pv-card { display: flex; flex-direction: column; gap: 2px; border-left: 4px solid var(--orange); padding: 2px 0 2px 12px; }
+.pv-card .pv-k { font-size: 11.5px; font-weight: 600; color: var(--amber-ink); text-transform: uppercase; letter-spacing: .04em; }
+.pv .kv { margin-top: 10px; }
+/* หน้าสั่งกรอก: โปรที่ใช้ */
+.promo-hit { display: flex; gap: 12px; align-items: center; margin: 12px 0; padding: 12px 13px; border-radius: var(--r-input);
+  background: linear-gradient(135deg, var(--orange-50), #fff7f2); border: 1px solid #ffd2bd; }
+.promo-hit .ph-ic { flex: 0 0 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--orange); color: #fff; font-size: 15px; }
+.promo-hit > div { display: flex; flex-direction: column; font-size: 13.5px; color: var(--text-2); }
+.promo-hit b { color: var(--amber-ink); font-size: 14.5px; }
+.promo-hit .warn-t { color: var(--amber-ink); font-size: 12.5px; margin-top: 3px; }
+.promo-other { font-size: 12.5px; color: var(--text-2); margin: -4px 0 10px; display: flex; flex-direction: column; gap: 3px; }
+.promo-other i { color: var(--text-3); }
+.ok-t { color: var(--green-ink); }
+.qload { margin-top: 10px; }
+.codebox { padding-top: 12px; padding-bottom: 12px; }
+.codebox .link { font-weight: 600; }

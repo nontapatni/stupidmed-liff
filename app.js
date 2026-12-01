@@ -30,7 +30,7 @@
   }
   function busy(btn, on) { if (!btn) return; btn.disabled = on; if (on) { btn.dataset.t = btn.innerHTML; btn.innerHTML = '<i class="fas fa-circle-notch spin"></i> กำลังบันทึก'; } else if (btn.dataset.t) btn.innerHTML = btn.dataset.t; }
 
-  const READS = ['me', 'boot', 'dashboard', 'getEmrDraft', 'adminOrders', 'adminOrderDetail', 'adminSlip', 'adminCred', 'adminUsers', 'adminUser', 'adminStats'];
+  const READS = ['me', 'boot', 'dashboard', 'getEmrDraft', 'adminOrders', 'adminOrderDetail', 'adminSlip', 'adminCred', 'adminUsers', 'adminUser', 'adminStats', 'orderQuote', 'adminPromos'];
   let mutSeq = 0;
   async function api(action, data) {
     await S.ready;   // หน้าที่แสดงจากแคชก่อน LIFF พร้อม จะรอ token ตรงนี้
@@ -153,7 +153,7 @@
     $('#backBtn').hidden = page === 'home';
     document.querySelectorAll('.sticky-bottom').forEach(n => n.remove());
     document.body.classList.toggle('wide', page === 'admin');
-    app.onkeydown = null;
+    app.onkeydown = null; app.oninput = null; app.onchange = null;
     if (!S.me.user && page !== 'register' && page !== 'admin') return go('register', {}, true);
     if (page === 'admin' && !S.me.isAdmin) { app.innerHTML = '<div class="card empty"><div class="ic"><i class="fas fa-lock"></i></div><b>ไม่มีสิทธิ์เข้าหน้านี้</b></div>'; return; }
     if (!quiet) app.innerHTML = '<div class="loading">กำลังโหลด</div>';
@@ -689,39 +689,78 @@
     const pay = S.me.pay;
     const smartHas = !!(S.me.smart && S.me.smart.has);
     app.onclick = null;
+    let claimed = ((pay.promo || {}).promos || []).find(x => x.claimed) || null;
     app.innerHTML = `<div class="card"><label>เลือกบล็อก</label><select id="bsel">${blocks.map(b => `<option value="${b.blockId}"${b.blockId === bid ? ' selected' : ''}>${esc(b.course)} ${esc(b.courseName)}</option>`).join('')}</select><div id="sum"></div></div>
+      <div class="card codebox" id="codeBox"></div>
       <div class="card" id="smartBox">${smartHas
         ? `<div class="between" style="align-items:center"><div><div class="muted small"><i class="fas fa-key"></i> บัญชี SMART ที่ใช้กรอก</div><b class="mono">${esc(S.me.smart.user)}</b></div><button class="btn sm light" data-acc="1">แก้ไข</button></div>`
         : `<div class="box warnbox" style="margin:0"><i class="fas fa-key"></i><div><b>ยังไม่ได้ใส่บัญชี SMART</b><div class="small">ใส่ครั้งเดียวในหน้า "ฉัน" แล้วสั่งกรอกได้ทุกบล็อก</div></div></div>
            <div class="btns"><button class="btn" data-acc="1">ใส่บัญชี SMART</button></div>`}</div>`;
+    // ยอด / โปร / กฎรวมงาน คำนวณที่เซิร์ฟเวอร์ (API.orderQuote → orderPlan_ ตัวเดียวกับตอนสั่งจริง)
+    let qseq = 0, codeOpen = false;
     function sum() {
       const b = blockById(bid);
       const open = d.cases.filter(c => c.blockId === bid && c.status === 'open');
       const ready = open.filter(c => !c.missing.length), notReady = open.filter(c => c.missing.length);
-      // กฎ (ตรงกับ orderPlan_ ใน Code.gs): สั่งซ้ำ = รวมงานเดิม, รอตรวจสลิป = รอ, ใช้สิทธิ์ฟรีแล้ว = สั่งซ้ำไม่ได้
-      const mine = d.orders.filter(o => o.blockId === bid);
-      const freeUsed = mine.find(o => o.promo === 'free1' && o.status !== 'cancelled');
-      const live = mine.filter(o => ['pending_slip', 'slip_review', 'paid', 'in_progress'].includes(o.status));
-      const review = live.find(o => o.status === 'slip_review');
-      const parent = live.filter(o => !o.parentId).pop(), top = live.find(o => o.parentId && o.status === 'pending_slip');
-      const priceOf = n => Math.max(pay.minPrice, n * pay.pricePerCase);
-      let price = priceOf(ready.length), how = '', block = '';
-      if (freeUsed) block = `บล็อกนี้ใช้สิทธิ์กรอกฟรีไปแล้ว (งาน ${esc(freeUsed.orderId)}) — สิทธิ์ฟรีสั่งได้ครั้งเดียว`;
-      else if (review) block = `งาน ${esc(review.orderId)} กำลังตรวจสลิป — รอผลก่อนแล้วค่อยสั่งเพิ่ม`;
-      else if (top) { const par = mine.find(o => o.orderId === top.parentId) || { caseCount: 0, amount: 0 }; price = Math.max(0, priceOf(+par.caseCount + +top.caseCount + ready.length) - (+par.amount || 0)); how = `รวมเข้างานจ่ายเพิ่ม ${esc(top.orderId)} (ยังไม่โอน) — ยอดใหม่ ${price} บาท`; }
-      else if (parent && parent.status === 'pending_slip') { price = priceOf(+parent.caseCount + ready.length); how = `รวมเข้างาน ${esc(parent.orderId)} ที่ยังไม่โอน → รวม ${+parent.caseCount + ready.length} เคส ยอดใหม่ทั้งงาน ${price} บาท`; }
-      else if (parent) { price = Math.max(0, priceOf(+parent.caseCount + ready.length) - (+parent.amount || 0)); how = `งาน ${esc(parent.orderId)} ${esc(ST_TH[parent.status] || '')} — ${price ? `โอนเพิ่ม ${price} บาท แล้ว` : ''}ระบบรวมเคสเข้างานเดิมให้`; }
-      const pend = block ? { orderId: (freeUsed || review).orderId, statusText: '' } : null;
       $('#sum').innerHTML = `<div class="muted small" style="margin-top:6px">${range(b.rotStart, b.rotEnd)} · ${esc(optText(O.site, b.site))}</div>
-        ${block ? `<div class="box warnbox"><i class="fas fa-ban"></i><div>${block} <a href="#" data-pay="${pend.orderId}">ดูงาน</a></div></div>` : ''}
-        ${how ? `<div class="box infobox"><i class="fas fa-layer-group"></i><div><b>รวมเป็นงานเดียวกัน</b><br>${how}</div></div>` : ''}
-        <div class="list-item"><b>${ready.length} เคสที่ครบ</b> จะถูกส่งกรอก${price ? ` · <b>${price} บาท</b>` : ''}
+        <div id="qbox">${ready.length ? '<div class="muted small qload"><i class="fas fa-circle-notch spin"></i> กำลังคำนวณยอด</div>' : ''}</div>
+        <div class="list-item"><b>${ready.length} เคสที่ครบ</b> จะถูกส่งกรอก<span id="qamt"></span>
           <div class="muted small">${ready.map(c => 'HN ' + esc(c.hn)).join(', ') || '—'}</div></div>
         ${notReady.length ? `<div class="list-item"><span class="badge warn">ยังไม่ครบ ${notReady.length} เคส</span> <span class="muted small">— ไม่ถูกส่งรอบนี้</span>
           ${notReady.map(c => `<div class="miss">HN ${esc(c.hn)}: ขาด ${esc(c.missing.join(', '))}</div>`).join('')}</div>` : ''}`;
-      $('#go').disabled = !ready.length || !!pend || !smartHas;
+      $('#go').disabled = true;
+      if (!ready.length) return;
+      const my = ++qseq;
+      api('orderQuote', { blockId: bid }).then(q => { if (my === qseq) drawQuote(q); })
+        .catch(err => { if (my === qseq) $('#qbox').innerHTML = `<div class="box errbox"><i class="fas fa-circle-exclamation"></i><div>${esc(err.message)}</div></div>`; });
     }
+    function drawQuote(q) {
+      const bt = n => Number(n || 0).toLocaleString();
+      let h = '';
+      if (q.error) {
+        const od = (q.error.match(/OD\d{6}-\d{4}/) || [])[0];
+        h = `<div class="box warnbox"><i class="fas fa-ban"></i><div>${esc(q.error)}${od ? ` <a href="#" data-pay="${od}">ดูงาน</a>` : ''}</div></div>`;
+      } else {
+        const p = q.parent;
+        if (q.mode === 'merge' && p) h += `<div class="box infobox"><i class="fas fa-layer-group"></i><div><b>รวมเป็นงานเดียวกัน</b><br>รวมเข้างาน ${esc(p.orderId)} ที่ยังไม่โอน → รวม ${p.caseCount + q.ready} เคส${q.amount ? ` ยอดใหม่ทั้งงาน ${bt(q.amount)} บาท` : ''}${q.parentPromo ? ` (ราคาตาม${esc(q.parentPromo)})` : ''}</div></div>`;
+        if (q.mode === 'topup' && p) h += `<div class="box infobox"><i class="fas fa-layer-group"></i><div><b>รวมเป็นงานเดียวกัน</b><br>งาน ${esc(p.orderId)} ${esc(p.statusText)} — ${q.amount ? `โอนเพิ่ม ${bt(q.amount)} บาท แล้ว` : ''}ระบบรวมเคสเข้างานเดิมให้${q.parentPromo ? ` (ราคาตาม${esc(q.parentPromo)})` : ''}</div></div>`;
+        if (q.promo) h += `<div class="promo-hit"><span class="ph-ic"><i class="fas fa-tags"></i></span><div><b>${esc(q.promo.name)}</b><span>${q.promo.free ? 'กรอกฟรีทั้งงาน ไม่ต้องโอน' : `${esc(q.promo.text || '')} · ลด ${bt(q.promo.discount)} บาท`}</span>
+            ${q.promo.free && q.skipped ? `<span class="warn-t">สิทธิ์ฟรีสั่งได้ครั้งเดียว — อีก ${q.skipped} เคสที่ยังไม่ครบจะสั่งเพิ่มในบล็อกนี้ไม่ได้</span>` : ''}</div></div>`;
+        const other = (q.promos || []).filter(x => !q.promo || x.id !== q.promo.id);
+        if (other.length) h += `<div class="promo-other">${other.map(x => `<div><i class="fas fa-tag"></i> <b>${esc(x.name)}</b> ${esc(x.text)}${x.why ? ` — <span class="muted">${esc(x.why)}</span>` : ' — <span class="muted">ใช้โปรที่คุ้มกว่าแล้ว</span>'}</div>`).join('')}</div>`;
+      }
+      $('#qbox').innerHTML = h;
+      const amt = $('#qamt');
+      if (amt && !q.error) amt.innerHTML = q.promo && q.promo.free ? ' · <b class="ok-t">ฟรี</b>' : q.amount ? ` · ${q.promo && q.promo.full > q.amount ? `<s class="muted">${bt(q.promo.full)}</s> ` : ''}<b>${bt(q.amount)} บาท</b>` : '';
+      $('#go').disabled = !!q.error || !smartHas;
+    }
+    function drawCode() {
+      const box = $('#codeBox');
+      if (claimed) {
+        box.innerHTML = `<div class="between" style="align-items:center"><div><div class="muted small"><i class="fas fa-ticket"></i> โค้ดส่วนลด</div><b>${esc(claimed.name)}</b> <span class="muted small">${esc(claimed.text || '')}</span></div><button class="btn sm ghost" data-uncode="1">เอาออก</button></div>`;
+      } else if (!codeOpen) {
+        box.innerHTML = `<button class="link" data-code-open="1"><i class="fas fa-ticket"></i> มีโค้ดส่วนลด?</button>`;
+      } else {
+        box.innerHTML = `<label style="margin-top:0">โค้ดส่วนลด</label><div class="row"><input id="codeIn" placeholder="เช่น SWU50" autocomplete="off" autocapitalize="characters" maxlength="20"><button class="btn sm" data-code="1" style="flex:0 0 auto">ใช้โค้ด</button></div>`;
+        setTimeout(() => { const i = $('#codeIn'); if (i) i.focus(); }, 0);
+      }
+    }
+    const setClaim = c => { claimed = c; const pr = S.me.pay.promo || (S.me.pay.promo = {}); pr.promos = (pr.promos || []).filter(x => !x.claimed).concat(c ? [Object.assign({ claimed: true }, c)] : []); saveCache(); drawCode(); sum(); };
+    async function useCode(btn) {
+      const v = ($('#codeIn').value || '').trim();
+      if (!v) return $('#codeIn').focus();
+      busy(btn, true);
+      try { const r = await api('redeemCode', { code: v }); toast('ใช้โค้ดแล้ว'); setClaim(r.promo); }
+      catch (err) { busy(btn, false); toast(err.message, true); }
+    }
+    $('#codeBox').onclick = async e => {
+      if (e.target.closest('[data-code-open]')) { codeOpen = true; return drawCode(); }
+      const u = e.target.closest('[data-code]'); if (u) return useCode(u);
+      if (e.target.closest('[data-uncode]')) { try { await api('redeemCode', { code: '' }); setClaim(null); } catch (err) { toast(err.message, true); } }
+    };
+    $('#codeBox').onkeydown = e => { if (e.key === 'Enter' && e.target.id === 'codeIn') { e.preventDefault(); useCode($('#codeBox [data-code]')); } };
     bottom(`<button class="btn wine" id="go">ยืนยันสั่งกรอก</button>`);
+    drawCode();
     sum();
     $('#bsel').onchange = () => { bid = $('#bsel').value; sum(); };
     $('#sum').onclick = e => { const t = e.target.closest('[data-pay]'); if (t) { e.preventDefault(); go('order', { o: t.dataset.pay }); } };
@@ -732,7 +771,8 @@
       try {
         const r = await api('createOrder', { blockId: bid });
         const ids = String(r.order.caseIds || '').split(',');
-        patchDash(d => { const row = Object.assign({ statusText: ST_TH[r.order.status] || r.order.status }, r.order); if (d.orders.some(o => o.orderId === row.orderId)) upsert(d.orders, 'orderId', row); else d.orders.unshift(row); d.cases.forEach(c => { if (ids.indexOf(c.caseId) >= 0) { c.status = 'ordered'; c.orderId = r.order.orderId; } }); });
+        patchDash(d => { const row = Object.assign({ statusText: ST_TH[r.order.status] || r.order.status }, r.order, { promo: r.promoId != null ? r.promoId : r.order.promo }); if (d.orders.some(o => o.orderId === row.orderId)) upsert(d.orders, 'orderId', row); else d.orders.unshift(row); d.cases.forEach(c => { if (ids.indexOf(c.caseId) >= 0) { c.status = 'ordered'; c.orderId = r.order.orderId; } }); });
+        if (r.promoId && claimed && r.promoId === claimed.id && S.me.pay.promo) { S.me.pay.promo.promos = (S.me.pay.promo.promos || []).filter(x => !x.claimed); saveCache(); }
         toast(r.mode === 'merge' || r.mode === 'added' ? 'รวมเข้างานเดิมแล้ว' : r.mode === 'topup' ? 'สร้างงานจ่ายเพิ่มแล้ว' : 'สร้างงานแล้ว'); go('order', { o: r.order.orderId }, true);
       } catch (err) {
         if (/^NOSMART:/.test(err.message)) { S.me.smart = { has: false, user: '' }; saveCache(); toast(err.message.slice(8), true); return go('register', { smart: 1, back: 'order', block: bid }); }
@@ -790,6 +830,7 @@
     if (p.t === 'users') return adminUsers(p);
     if (p.t === 'stats') return adminStats(p);
     if (p.t === 'settings') return adminSettings();
+    if (p.t === 'promos') return p.id ? adminPromoEdit(p.id, p.tpl) : adminPromos();
     const f = p.f == null ? 'active' : p.f;
     const key = 'L:' + f, seq = viewSeq;
     if (AC[key]) {   // แสดงรายการเดิมทันที แล้วดึงใหม่เบื้องหลัง
@@ -848,7 +889,7 @@
 
   function adminTabs(on) {
     const t = (k, ic, label) => `<button class="chip${k === on ? ' on' : ''}" data-atab="${k}"><i class="fas fa-${ic}"></i> ${label}</button>`;
-    return `<div class="filters" style="margin-bottom:12px">${t('orders', 'list-check', 'คิวงาน')}${t('stats', 'chart-column', 'ภาพรวม')}${t('users', 'users', 'ผู้ใช้ทั้งหมด')}${t('settings', 'gear', 'ตั้งค่า')}</div>`;
+    return `<div class="filters" style="margin-bottom:12px">${t('orders', 'list-check', 'คิวงาน')}${t('stats', 'chart-column', 'ภาพรวม')}${t('promos', 'tags', 'โปร')}${t('users', 'users', 'ผู้ใช้ทั้งหมด')}${t('settings', 'gear', 'ตั้งค่า')}</div>`;
   }
   const atabGo = k => go('admin', k === 'orders' ? {} : { t: k }, true);
 
@@ -939,6 +980,7 @@
     if (m > cur) m = cur;
     const prev = ymAdd(m, -1);
     const listPrice = n => Math.max(d.price.min, n * d.price.perCase);
+    const isFreeP = id => !!id && ((d.promos || {})[id] || { t: id === 'free1' ? 'free' : '' }).t === 'free';
     const paid = d.orders.filter(o => PAID_ST.indexOf(o.s) >= 0);
     const payM = o => ym(o.pa || o.c);
     const disc = o => Math.max(0, listPrice(o.n) - o.a);
@@ -955,8 +997,8 @@
     // ---- รายได้ / ส่วนลด
     const incM = sum(pm, o => o.a), incP = sum(pp, o => o.a), incAll = sum(paid, o => o.a);
     const discM = sum(pm, disc), discP = sum(pp, disc);
-    const freeM = pm.filter(o => o.p === 'free1');
-    const discFreeM = sum(freeM, disc), discOtherM = discM - discFreeM;
+    const freeM = pm.filter(o => isFreeP(o.p)), promoM = pm.filter(o => o.p);
+    const discFreeM = sum(promoM, disc), discOtherM = discM - discFreeM;
     const casesM = sum(pm, o => o.n);
     const paidJobsM = pm.filter(o => o.a > 0);
     const aov = paidJobsM.length ? incM / paidJobsM.length : 0;
@@ -972,12 +1014,12 @@
     const rep = n2 + n3, repRate = pct(rep, buyers.length);
     const buyersM = [...new Set(pm.map(o => o.u))];
     const backM = buyersM.filter(id => by[id].some(o => payM(o) < m)).length;
-    const freeUsers = buyers.filter(id => by[id].some(o => o.p === 'free1'));
-    const conv = freeUsers.filter(id => by[id].some(o => o.p !== 'free1' && o.a > 0)).length;
+    const freeUsers = buyers.filter(id => by[id].some(o => isFreeP(o.p)));
+    const conv = freeUsers.filter(id => by[id].some(o => !isFreeP(o.p) && o.a > 0)).length;
 
     // ---- ผู้ใช้ที่ยังไม่เคยจ่าย (สถานะปัจจุบัน)
     const everPaid = new Set(paid.filter(o => o.a > 0).map(o => o.u));
-    const usedFree = new Set(paid.filter(o => o.p === 'free1').map(o => o.u));
+    const usedFree = new Set(paid.filter(o => isFreeP(o.p)).map(o => o.u));
     const pendingU = new Set(owe.map(o => o.u));
     const never = d.users.filter(u => !everPaid.has(u.id))
       .map(u => Object.assign({}, u, { kind: pendingU.has(u.id) ? 'pending' : usedFree.has(u.id) ? 'free' : 'none' }))
@@ -1059,7 +1101,7 @@
         <section class="card">
           <div class="sec-h"><h3>รายได้ & ส่วนลด</h3><span class="muted small">${ymLabel(m, true)}</span></div>
           <div class="kv"><span>มูลค่าเต็ม (ราคาปกติ)</span><b>฿${baht(incM + discM)}</b></div>
-          <div class="kv"><span>ส่วนลดโปรสมาชิกใหม่ <span class="tag blue">${freeM.length} งาน</span></span><b class="neg">−฿${baht(discFreeM)}</b></div>
+          <div class="kv"><span>ส่วนลดจากโปรโมชั่น <span class="tag blue">${promoM.length} งาน</span></span><button class="link" data-atab="promos" style="margin-left:6px">จัดการโปร</button><b class="neg">−฿${baht(discFreeM)}</b></div>
           <div class="kv"><span>ส่วนลดอื่น ๆ</span><b class="neg">−฿${baht(discOtherM)}</b></div>
           <div class="kv total"><span>รายได้สุทธิ</span><b>฿${baht(incM)}</b></div>
           <div class="kv"><span>ส่วนลดเทียบ ${ymLabel(prev, true)}</span><b>฿${baht(discP)} ${delta(discM, discP)}</b></div>
@@ -1167,6 +1209,208 @@
     };
     draw();
   }
+
+  // ------------------------------------------------------------ admin: โปรโมชั่น (สร้าง/แก้/เปิดปิด/ประกาศ — Promo.gs)
+  const PST = { on: ['เปิดอยู่', 'ok'], off: ['ปิดอยู่', 'gray'], soon: ['รอเริ่ม', 'warn'], ended: ['หมดเขต', 'gray'], full: ['สิทธิ์เต็ม', 'warn'] };
+  const PTYPE = [['free', 'ฟรีทั้งงาน'], ['percent', 'ลด %'], ['baht', 'ลดบาท'], ['perCase', 'ราคาต่อเคส']];
+  const promoBig = p => p.type === 'free' ? 'ฟรี' : p.type === 'percent' ? '−' + p.value + '%' : p.type === 'baht' ? '−฿' + baht(p.value) : '฿' + baht(p.value);
+  const promoSmall = p => p.type === 'perCase' ? 'ต่อเคส' : p.type === 'free' ? 'ทั้งงาน' : 'ส่วนลด';
+  const promoWho = p => [p.who === 'new' ? 'สมาชิกใหม่' : 'ทุกคน', p.years ? 'ปี ' + p.years.split(',').join(', ') : '', p.rots ? 'กลุ่ม ' + p.rots.split(',').join(', ') : ''].filter(Boolean);
+  const PROMO_TPL = {
+    newfree: { name: 'สมาชิกใหม่ กรอกฟรี 1 บล็อก', desc: 'ไม่จำกัดจำนวนเคส · ไม่ต้องโอน', type: 'free', value: '', who: 'new', perUser: '1', code: '' },
+    pct: { name: 'ลด 20% ทุกงาน', desc: '', type: 'percent', value: '20', who: 'all', perUser: '0', code: '' },
+    code: { name: 'โค้ดลด 50 บาท', desc: '', type: 'baht', value: '50', who: 'all', perUser: '1', code: 'SAVE50', total: '30' },
+    bulk: { name: 'สั่ง 10 เคสขึ้นไป เคสละ 15 บาท', desc: '', type: 'perCase', value: '15', who: 'all', perUser: '0', minCases: '10', code: '' },
+  };
+
+  async function promosData() {
+    if (!AC.promos) AC.promos = await api('adminPromos');
+    return AC.promos;
+  }
+  async function adminPromos() {
+    const seq = viewSeq;
+    document.querySelectorAll('.sticky-bottom').forEach(n => n.remove());
+    const draw = d => { if (seq === viewSeq) drawPromos(d); };
+    if (AC.promos) { draw(AC.promos); api('adminPromos').then(d => { const ch = JSON.stringify(d) !== JSON.stringify(AC.promos); AC.promos = d; if (ch) draw(d); }).catch(() => {}); return; }
+    draw(await promosData());
+  }
+  function drawPromos(d) {
+    const live = d.promos.filter(p => p.status === 'on').length;
+    const noPrice = !d.price.perCase && !d.price.min;
+    const card = p => {
+      const st = PST[p.status] || PST.off;
+      const period = p.start || p.end ? (p.start ? be(p.start) : 'ตอนนี้') + ' – ' + (p.end ? be(p.end) : 'ไม่มีกำหนด') : 'ไม่มีกำหนด';
+      return `<div class="card pcard${p.status === 'on' ? '' : ' dim'}">
+        <div class="pc-top">
+          <div class="pc-badge t-${p.type}"><b>${esc(promoBig(p))}</b><span>${promoSmall(p)}</span></div>
+          <div class="pc-main"><b>${esc(p.name)}</b><span class="muted small">${esc(p.text)}${p.desc ? ' · ' + esc(p.desc) : ''}</span>
+            <div class="chips"><span class="badge ${st[1]}">${st[0]}</span>${promoWho(p).map(t => `<span class="chip static">${esc(t)}</span>`).join('')}
+              ${p.code ? `<span class="chip static code-chip"><i class="fas fa-ticket"></i> ${esc(p.code)}</span>` : '<span class="chip static"><i class="fas fa-bolt"></i> อัตโนมัติ</span>'}
+              <span class="chip static"><i class="far fa-calendar"></i> ${period}</span></div></div>
+          <label class="switch" aria-label="เปิด/ปิดโปร ${esc(p.name)}"><input type="checkbox" data-tog="${esc(p.promoId)}"${p.active === '1' ? ' checked' : ''}><span></span></label>
+        </div>
+        <div class="pc-stats">
+          <div><b>${p.uses}${p.total && p.total !== '0' ? `<small>/${p.total}</small>` : ''}</b><span>งานที่ใช้</span></div>
+          <div><b>${p.people}</b><span>คน</span></div>
+          <div><b>฿${baht(p.discount)}</b><span>ส่วนลดรวม</span></div>
+          <div><b>${p.perUser === '0' ? '∞' : p.perUser}</b><span>ครั้ง/คน</span></div>
+        </div>
+        ${p.code && p.claims ? `<div class="muted small" style="margin-top:8px"><i class="fas fa-hourglass-half"></i> กรอกโค้ดแล้วรอสั่งงาน ${p.claims} คน</div>` : ''}
+        <div class="pc-acts">
+          <button class="btn sm light" data-edit="${esc(p.promoId)}"><i class="fas fa-pen"></i> แก้ไข</button>
+          <button class="btn sm ghost" data-ann="${esc(p.promoId)}"${p.status === 'on' ? '' : ' disabled'}><i class="fas fa-bullhorn"></i> ส่งการ์ดประกาศ</button>
+          ${p.code ? `<button class="btn sm ghost" data-copy="${esc(p.code)}"><i class="far fa-copy"></i> คัดลอกโค้ด</button>` : ''}
+        </div></div>`;
+    };
+    app.innerHTML = `${adminTabs('promos')}
+      <div class="between" style="align-items:center;margin:2px 2px 6px"><h2 style="margin:0"><i class="fas fa-tags"></i> โปรโมชั่น</h2><button class="btn sm" data-new="1"><i class="fas fa-plus"></i> สร้างโปร</button></div>
+      <div class="muted small" style="margin:0 2px 12px">เปิดอยู่ ${live} จาก ${d.promos.length} โปร · ใครได้หลายโปรพร้อมกัน ระบบใช้โปรที่ถูกที่สุดให้เอง (ไม่ซ้อนกัน)</div>
+      ${noPrice ? '<div class="box infobox"><i class="fas fa-circle-info"></i><div>ยังไม่ได้ตั้งราคา (Settings: pricePerCase / minPrice) — โปรลด % / ลดบาท ยังไม่มีผลจนกว่าจะตั้งราคา (โปรฟรีใช้ได้เลย)</div></div>' : ''}
+      ${d.promos.length ? d.promos.map(card).join('') : `<div class="card empty"><div class="ic"><i class="fas fa-tags"></i></div><b>ยังไม่มีโปร</b><span class="small">เริ่มจากแบบสำเร็จรูปได้เลย</span>
+          <div class="chips" style="justify-content:center">${tplChips()}</div></div>`}
+      <p class="foot">สมาชิกใหม่ = ยังไม่เคยมีงานสั่งกรอก (เช็กข้ามบัญชี LINE ด้วยรหัสนิสิต) · งานที่ยกเลิกไม่นับสิทธิ์</p>`;
+    app.onclick = async e => {
+      const tb = e.target.closest('[data-atab]'); if (tb) return atabGo(tb.dataset.atab);
+      if (e.target.closest('[data-new]')) return go('admin', { t: 'promos', id: 'new' });
+      const tp = e.target.closest('[data-tpl]'); if (tp) return go('admin', { t: 'promos', id: 'new', tpl: tp.dataset.tpl });
+      const ed = e.target.closest('[data-edit]'); if (ed) return go('admin', { t: 'promos', id: ed.dataset.edit });
+      const cp = e.target.closest('[data-copy]');
+      if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copy); toast('คัดลอกโค้ด ' + cp.dataset.copy + ' แล้ว'); } catch (err) { prompt('คัดลอกโค้ด', cp.dataset.copy); } return; }
+      const an = e.target.closest('[data-ann]');
+      if (an && !an.disabled) {
+        const p = d.promos.find(x => x.promoId === an.dataset.ann);
+        busy(an, true);
+        try {
+          const { count } = await api('adminAnnouncePromo', { promoId: p.promoId, dry: 1 });
+          busy(an, false);
+          if (!count) return toast('ยังไม่มีผู้ใช้ที่ได้สิทธิ์โปรนี้', true);
+          if (!confirm(`ส่งการ์ดโปร "${p.name}" ทางแชท ให้ผู้ใช้ที่มีสิทธิ์ ${count} คน?\n(ใช้โควตาข้อความ LINE ${count} ข้อความ — ส่งแล้วยกเลิกไม่ได้)`)) return;
+          busy(an, true);
+          const r = await api('adminAnnouncePromo', { promoId: p.promoId });
+          toast('ส่งการ์ดแล้ว ' + r.count + ' คน');
+        } catch (err) { toast(err.message, true); }
+        busy(an, false);
+      }
+    };
+    app.onchange = async e => {
+      const t = e.target.closest('[data-tog]'); if (!t) return;
+      t.disabled = true;
+      try { AC.promos = await api('adminSavePromo', { promo: { promoId: t.dataset.tog, active: t.checked ? '1' : '0' } }); toast(t.checked ? 'เปิดโปรแล้ว' : 'ปิดโปรแล้ว'); drawPromos(AC.promos); }
+      catch (err) { t.checked = !t.checked; t.disabled = false; toast(err.message, true); }
+    };
+  }
+  const tplChips = () => [['newfree', 'สมาชิกใหม่ฟรี 1 บล็อก'], ['pct', 'ลด 20% ทุกงาน'], ['code', 'โค้ดลด 50 บาท'], ['bulk', 'สั่งเยอะ ราคาพิเศษ']]
+    .map(([k, t]) => `<button type="button" class="chip" data-tpl="${k}"><i class="fas fa-wand-magic-sparkles"></i> ${t}</button>`).join('');
+
+  async function adminPromoEdit(id, tpl) {
+    const seq = viewSeq;
+    const d = await promosData();
+    if (seq !== viewSeq) return;
+    const cur = id === 'new' ? null : d.promos.find(p => p.promoId === id);
+    if (id !== 'new' && !cur) throw new Error('ไม่พบโปรนี้ (อาจถูกลบไปแล้ว)');
+    $('#title').textContent = cur ? 'แก้ไขโปร' : 'สร้างโปร';
+    const blank = { name: '', desc: '', type: 'percent', value: '', who: 'all', years: '', rots: '', code: '', minCases: '', perUser: '1', total: '', start: '', end: '', active: '1' };
+    const v = Object.assign({}, blank, cur || {}, !cur && PROMO_TPL[tpl] ? PROMO_TPL[tpl] : {});
+    const saved = JSON.stringify(v);
+    let useCode = !!v.code;
+    const set = k => new Set(String(v[k] || '').split(',').filter(Boolean));
+    const rotAll = () => { const ys = set('years'); const out = []; ['4', '5', '6'].forEach(y => { if (!ys.size || ys.has(y)) (d.rotGroups[y] || []).forEach(g => { if (out.indexOf(g) < 0) out.push(g); }); }); return out; };
+    const unit = { percent: '%', baht: 'บาท', perCase: 'บาท / เคส' };
+    const collect = () => { app.querySelectorAll('[data-k]').forEach(i => { v[i.dataset.k] = i.type === 'checkbox' ? (i.checked ? '1' : '0') : i.value.trim(); }); if (!useCode) v.code = ''; else v.code = String(v.code || '').toUpperCase(); };
+    const priceOf = n => Math.max(d.price.min, n * d.price.perCase);
+    const amountOf = n => { const full = priceOf(n), x = Number(v.value) || 0; return v.type === 'free' ? 0 : v.type === 'percent' ? Math.round(full * (100 - Math.min(100, x)) / 100) : v.type === 'baht' ? Math.max(0, full - x) : (full ? Math.min(full, n * x) : n * x); };
+    function preview() {
+      const n = Math.max(Number(v.minCases) || 0, 5);
+      const text = v.type === 'free' ? 'กรอกฟรีทั้งงาน ไม่จำกัดเคส' : v.type === 'percent' ? `ลด ${v.value || '?'}%` : v.type === 'baht' ? `ลด ${v.value || '?'} บาท` : `เคสละ ${v.value || '?'} บาท`;
+      const lim = [Number(v.minCases) > 1 ? `ขั้นต่ำ ${v.minCases} เคส` : '', v.perUser === '0' || v.perUser === '' ? 'ใช้ได้ไม่จำกัดครั้ง' : `ใช้ได้ ${v.perUser} ครั้ง/คน`, Number(v.total) ? `${v.total} สิทธิ์แรก` : '', v.end ? 'ถึง ' + be(v.end) : ''].filter(Boolean);
+      const ex = d.price.perCase || d.price.min ? `<div class="kv"><span>ตัวอย่าง ${n} เคส</span><b>${v.type === 'free' ? 'ฟรี' : `<s class="muted">฿${baht(priceOf(n))}</s> ฿${baht(amountOf(n))}`}</b></div>` : '';
+      const pv = $('#pv');
+      if (pv) pv.innerHTML = `<div class="pv-card"><span class="pv-k">ผู้ใช้จะเห็น</span><b>${esc(v.name || 'ชื่อโปร')}</b><span>${esc(text)}${v.desc ? ' · ' + esc(v.desc) : ''}</span><span class="muted small">${esc(lim.join(' · '))}</span>
+        <span class="muted small">${useCode ? `พิมพ์ "โค้ด ${esc(v.code || '…')}" ในแชท หรือกรอกตอนสั่งกรอก` : 'ระบบใช้ให้อัตโนมัติตอนสั่งกรอก'}</span></div>${ex}`;
+      const dirty = JSON.stringify(Object.assign({}, v, { code: useCode ? v.code : '' })) !== saved;
+      if (btn) { btn.disabled = !dirty || !v.name; btn.textContent = cur ? (dirty ? 'บันทึกการแก้ไข' : 'บันทึกแล้ว') : 'สร้างโปร'; }
+    }
+    function draw() {
+      const ys = set('years'), rs = set('rots'), rots = rotAll();
+      app.innerHTML = `
+        ${!cur ? `<div class="card"><div class="sec-h"><h3>เริ่มจากแบบสำเร็จรูป</h3></div><div class="chips">${tplChips()}</div></div>` : ''}
+        <div class="card">
+          <div class="sec-h"><h3>ส่วนลด</h3></div>
+          <label style="margin-top:4px">ชื่อโปร <span class="req">*</span></label><input data-k="name" value="${esc(v.name)}" maxlength="40" placeholder="เช่น ลดรับเปิดเทอม 20%">
+          <label>ประเภท</label>
+          <div class="seg four" id="ptype">${PTYPE.map(([k, t]) => `<button type="button" data-type="${k}" class="${v.type === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+          ${v.type === 'free' ? '<div class="hint"><i class="fas fa-circle-info"></i>งานฟรีไม่ต้องโอน เข้าคิวกรอกทันที · บล็อกที่ใช้สิทธิ์ฟรีแล้วสั่งซ้ำไม่ได้</div>'
+            : `<label>${v.type === 'percent' ? 'ลดกี่เปอร์เซ็นต์' : v.type === 'baht' ? 'ลดกี่บาท (ต่องาน)' : 'ราคาต่อเคส'} <span class="req">*</span></label>
+               <div class="suffix"><input data-k="value" type="number" inputmode="decimal" min="0" value="${esc(v.value)}" placeholder="0"><span>${unit[v.type]}</span></div>`}
+          <label>ข้อความเพิ่มเติมที่ผู้ใช้เห็น <span class="muted small">(ไม่บังคับ)</span></label><input data-k="desc" value="${esc(v.desc)}" maxlength="120" placeholder="เช่น ฉลองเปิดภาคเรียน">
+        </div>
+        <div class="card">
+          <div class="sec-h"><h3>ใครได้สิทธิ์</h3></div>
+          <div class="seg" id="pwho"><button type="button" data-who="all" class="${v.who !== 'new' ? 'on' : ''}">ทุกคน</button><button type="button" data-who="new" class="${v.who === 'new' ? 'on' : ''}">สมาชิกใหม่</button></div>
+          <div class="hint">${v.who === 'new' ? 'เฉพาะคนที่ยังไม่เคยมีงานสั่งกรอก (งานที่ยกเลิกไม่นับ)' : 'ทุกคนที่ลงทะเบียนแล้ว'}</div>
+          <label>ชั้นปี <span class="muted small">(ไม่เลือก = ทุกปี)</span></label>
+          <div class="chips">${['4', '5', '6'].map(y => `<button type="button" class="chip${ys.has(y) ? ' on' : ''}" data-yr="${y}">ปี ${y}</button>`).join('')}</div>
+          <label>กลุ่ม rotation <span class="muted small">(ไม่เลือก = ทุกกลุ่ม)</span></label>
+          ${rots.length ? `<div class="chips">${rots.map(g => `<button type="button" class="chip${rs.has(g) ? ' on' : ''}" data-rot="${esc(g)}">${esc(g)}</button>`).join('')}</div>`
+            : '<div class="hint">ยังไม่ได้ตั้งกลุ่ม rotation ของปีที่เลือก (ตั้งที่แท็บ ตั้งค่า)</div>'}
+        </div>
+        <div class="card">
+          <div class="sec-h"><h3>วิธีใช้สิทธิ์</h3></div>
+          <div class="seg" id="pmode"><button type="button" data-mode="auto" class="${useCode ? '' : 'on'}"><i class="fas fa-bolt"></i> อัตโนมัติ</button><button type="button" data-mode="code" class="${useCode ? 'on' : ''}"><i class="fas fa-ticket"></i> ต้องกรอกโค้ด</button></div>
+          ${useCode ? `<label>โค้ด</label><div class="row"><input data-k="code" class="mono" value="${esc(v.code)}" maxlength="20" placeholder="เช่น SWU50" autocapitalize="characters" autocomplete="off"><button type="button" class="btn sm ghost" data-rand="1" style="flex:0 0 auto"><i class="fas fa-shuffle"></i> สุ่ม</button></div>
+            <div class="hint">A-Z 0-9 - _ ยาว 3–20 ตัว · ผู้ใช้พิมพ์โค้ดในแชท หรือกรอกในหน้าสั่งกรอก</div>` : '<div class="hint">คนที่เข้าเงื่อนไขได้ส่วนลดทันทีตอนสั่งกรอก ไม่ต้องทำอะไร</div>'}
+        </div>
+        <div class="card">
+          <div class="sec-h"><h3>เงื่อนไข & ช่วงเวลา</h3></div>
+          <div class="row three">
+            <div><label>ขั้นต่ำ (เคส)</label><input data-k="minCases" type="number" inputmode="numeric" min="0" value="${esc(v.minCases === '0' ? '' : v.minCases)}" placeholder="ไม่มี"></div>
+            <div><label>ครั้ง / คน</label><input data-k="perUser" type="number" inputmode="numeric" min="0" value="${esc(v.perUser)}" placeholder="0"></div>
+            <div><label>สิทธิ์ทั้งหมด</label><input data-k="total" type="number" inputmode="numeric" min="0" value="${esc(v.total === '0' ? '' : v.total)}" placeholder="ไม่จำกัด"></div>
+          </div>
+          <div class="hint">ครั้ง/คน ใส่ 0 = ไม่จำกัด · สิทธิ์ทั้งหมด = ให้เฉพาะ N งานแรก</div>
+          <div class="row"><div><label>เริ่ม</label><input data-k="start" type="date" value="${esc(v.start)}"></div><div><label>สิ้นสุด</label><input data-k="end" type="date" value="${esc(v.end)}"></div></div>
+          <div class="hint">ไม่ใส่ = ไม่กำหนด</div>
+          <label class="check"><input type="checkbox" data-k="active"${v.active === '1' ? ' checked' : ''}> เปิดใช้งานโปรนี้</label>
+        </div>
+        <div id="pv" class="card pv"></div>
+        ${cur ? `<div class="card"><div class="muted small" style="margin-bottom:8px">ใช้ไปแล้ว ${cur.uses} งาน${cur.uses ? ' — ลบไม่ได้ (เก็บประวัติ) ปิดโปรแทนได้' : ''}</div>
+          ${cur.uses ? '' : '<button type="button" class="btn danger block" data-del="1"><i class="fas fa-trash"></i> ลบโปรนี้</button>'}</div>` : ''}
+        <div style="height:70px"></div>`;
+      preview();
+    }
+    const bar = bottom(`<button class="btn ghost" id="pcancel" style="flex:0 0 auto">ยกเลิก</button><button class="btn" id="psave">บันทึก</button>`);
+    const btn = bar.querySelector('#psave');
+    bar.querySelector('#pcancel').onclick = () => go('admin', { t: 'promos' }, true);
+    app.oninput = () => { collect(); preview(); };
+    app.onchange = () => { collect(); preview(); };
+    app.onclick = e => {
+      const tp = e.target.closest('[data-tpl]'); if (tp) { Object.assign(v, blank, PROMO_TPL[tp.dataset.tpl]); useCode = !!v.code; return draw(); }
+      const pick = (attr, fn) => { const el = e.target.closest('[' + attr + ']'); if (!el) return false; collect(); fn(el.getAttribute(attr)); draw(); return true; };
+      if (pick('data-type', k => { v.type = k; if (k === 'free') v.value = ''; })) return;
+      if (pick('data-who', k => { v.who = k; })) return;
+      if (pick('data-mode', k => { useCode = k === 'code'; if (useCode && !v.code) v.code = randCode(); })) return;
+      if (pick('data-rand', () => { v.code = randCode(); })) return;
+      const tog = (k, x) => { const s0 = set(k); s0.has(x) ? s0.delete(x) : s0.add(x); v[k] = [...s0].join(','); };
+      if (pick('data-yr', y => { tog('years', y); const ok = rotAll(); v.rots = [...set('rots')].filter(g => ok.indexOf(g) >= 0).join(','); })) return;
+      if (pick('data-rot', g => tog('rots', g))) return;
+      if (e.target.closest('[data-del]')) {
+        if (!confirm(`ลบโปร "${cur.name}"?`)) return;
+        api('adminDeletePromo', { promoId: cur.promoId }).then(r => { AC.promos = r; toast('ลบโปรแล้ว'); go('admin', { t: 'promos' }, true); }).catch(err => toast(err.message, true));
+      }
+    };
+    btn.onclick = async () => {
+      collect();
+      if (v.type !== 'free' && !(Number(v.value) > 0)) return toast('ใส่ตัวเลขส่วนลด', true);
+      if (useCode && !/^[A-Z0-9_-]{3,20}$/.test(v.code)) return toast('โค้ดใช้ได้เฉพาะ A-Z 0-9 - _ ยาว 3–20 ตัว', true);
+      busy(btn, true);
+      try {
+        const r = await api('adminSavePromo', { promo: Object.assign({}, v, { promoId: cur ? cur.promoId : '' }) });
+        AC.promos = r; toast(cur ? 'บันทึกแล้ว' : 'สร้างโปรแล้ว'); go('admin', { t: 'promos' }, true);
+      } catch (err) { busy(btn, false); toast(err.message, true); }
+    };
+    draw();
+  }
+  const randCode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += A[Math.floor(Math.random() * A.length)]; return s; };
 
   async function adminUser(uid) {
     const d = await api('adminUser', { userId: uid });
@@ -1296,7 +1540,7 @@
     const st = o.status;
     const btn = (id, cls, t) => `<button class="btn ${cls}" id="${id}">${t}</button>`;
     const stage = { pending_slip: 1, slip_review: 1, paid: 2, in_progress: 3, done: 4 }[st] || 0;
-    const free = o.promo === 'free1';
+    const free = o.promoFree || o.promo === 'free1';
     const name = u.fullName || u.displayName || o.userId;
     const info = (ic, label, v) => v ? `<div class="od-row"><i class="fas fa-${ic}"></i><span>${label}</span><b>${v}</b></div>` : '';
     const steps = ['สั่งงาน', 'ชำระเงิน', 'กรอก', 'เสร็จ'];
@@ -1308,7 +1552,7 @@
         <div class="od-course"><b>${esc(b.course || '')}</b> ${esc(b.courseName || '')}</div>
         <div class="od-nums">
           <div><b>${o.caseCount}</b><span>เคส</span></div>
-          <div><b>${free ? 'ฟรี' : (Number(o.amount) || 0).toLocaleString()}</b><span>${free ? 'โปร' : 'บาท'}</span></div>
+          <div><b>${free ? 'ฟรี' : (Number(o.amount) || 0).toLocaleString()}</b><span>${free ? esc(o.promoName || 'โปร') : o.promoName ? 'บาท · ' + esc(o.promoName) : 'บาท'}</span></div>
           <div><b>${esc(shortRange(b.rotStart, b.rotEnd))}</b><span>วันวน</span></div>
         </div>
         ${st !== 'cancelled' ? `<div class="od-track">${steps.map((t, i) => `<div class="${i < stage ? 'on' : ''}${i === stage - 1 ? ' cur' : ''}"><i></i><span>${t}</span></div>`).join('')}</div>` : ''}
