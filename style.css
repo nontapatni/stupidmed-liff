@@ -838,3 +838,7 @@ details.past { margin-top: 18px; }
 /* ป้าย IPD ชมพู / OPD ฟ้า — ตรงกับการ์ดใน LINE (Pai 1 ธ.ค.) */
 .tag.ipd { background: #d9487c; color: #fff; }
 .tag.opd { background: #2f80d1; color: #fff; }
+
+.pc-left { margin-top: 10px; padding: 8px 11px; border-radius: var(--r-input); background: var(--orange-50); color: var(--amber-ink); font-size: 13px; }
+.pc-left b { font-variant-numeric: tabular-nums; }
+.btn.warn-btn { color: var(--amber-ink); border-color: #ffd2bd; background: var(--orange-50); }

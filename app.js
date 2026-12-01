@@ -1292,9 +1292,11 @@
           <div><b>${p.perUser === '0' ? '∞' : p.perUser}</b><span>ครั้ง/คน</span></div>
         </div>
         ${p.code && p.claims ? `<div class="muted small" style="margin-top:8px"><i class="fas fa-hourglass-half"></i> กรอกโค้ดแล้วรอสั่งงาน ${p.claims} คน</div>` : ''}
+        ${p.status === 'on' && (p.left != null || p.daysLeft != null) ? `<div class="pc-left"><i class="fas fa-hourglass-half"></i> ${[p.left != null ? `เหลือ <b>${p.left}</b> สิทธิ์` : '', p.daysLeft != null ? (p.daysLeft <= 1 ? '<b>วันนี้</b>วันสุดท้าย' : `หมดเขตอีก <b>${p.daysLeft}</b> วัน`) : ''].filter(Boolean).join(' · ')}</div>` : ''}
         <div class="pc-acts">
           <button class="btn sm light" data-edit="${esc(p.promoId)}"><i class="fas fa-pen"></i> แก้ไข</button>
           <button class="btn sm ghost" data-ann="${esc(p.promoId)}"${p.status === 'on' ? '' : ' disabled'}><i class="fas fa-bullhorn"></i> ส่งการ์ดประกาศ</button>
+          ${p.status === 'on' && (p.left != null || p.daysLeft != null) ? `<button class="btn sm ghost warn-btn" data-ann="${esc(p.promoId)}" data-kind="remind"><i class="fas fa-hourglass-half"></i> ส่งการ์ดเตือนใกล้หมด</button>` : ''}
           ${p.code ? `<button class="btn sm ghost" data-copy="${esc(p.code)}"><i class="far fa-copy"></i> คัดลอกโค้ด</button>` : ''}
         </div></div>`;
     };
@@ -1315,15 +1317,17 @@
       const an = e.target.closest('[data-ann]');
       if (an && !an.disabled) {
         const p = d.promos.find(x => x.promoId === an.dataset.ann);
+        const kind = an.dataset.kind || 'announce';
         busy(an, true);
         try {
-          const { count } = await api('adminAnnouncePromo', { promoId: p.promoId, dry: 1 });
+          const q = await api('adminAnnouncePromo', { promoId: p.promoId, kind, dry: 1 });
           busy(an, false);
-          if (!count) return toast('ยังไม่มีผู้ใช้ที่ได้สิทธิ์โปรนี้', true);
-          if (!confirm(`ส่งการ์ดโปร "${p.name}" ทางแชท ให้ผู้ใช้ที่มีสิทธิ์ ${count} คน?\n(ใช้โควตาข้อความ LINE ${count} ข้อความ — ส่งแล้วยกเลิกไม่ได้)`)) return;
+          if (!q.count) return toast('ไม่มีผู้ใช้ที่ยังใช้สิทธิ์โปรนี้ได้', true);
+          const what = kind === 'remind' ? `การ์ดเตือน "${p.name} ใกล้หมด" (${[q.left != null ? 'เหลือ ' + q.left + ' สิทธิ์' : '', q.days != null ? (q.days <= 1 ? 'วันนี้วันสุดท้าย' : 'อีก ' + q.days + ' วัน') : ''].filter(Boolean).join(' · ')})` : `การ์ดโปร "${p.name}"`;
+          if (!confirm(`ส่ง${what} ทางแชท ให้ผู้ใช้ที่ยังใช้สิทธิ์ได้ ${q.count} คน?\n(ใช้โควตาข้อความ LINE ${q.count} ข้อความ — ส่งแล้วยกเลิกไม่ได้)`)) return;
           busy(an, true);
-          const r = await api('adminAnnouncePromo', { promoId: p.promoId });
-          toast('ส่งการ์ดแล้ว ' + r.count + ' คน');
+          const r = await api('adminAnnouncePromo', { promoId: p.promoId, kind });
+          toast((kind === 'remind' ? 'ส่งการ์ดเตือนแล้ว ' : 'ส่งการ์ดแล้ว ') + r.count + ' คน');
         } catch (err) { toast(err.message, true); }
         busy(an, false);
       }
