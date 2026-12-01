@@ -389,7 +389,7 @@
     const b = p.id ? blockById(p.id) : null;
     if (p.id && !b) throw new Error('ไม่พบบล็อก');
     $('#title').textContent = b ? 'แก้บล็อก' : 'สร้างบล็อก';
-    const v = Object.assign({ course: '', courseName: '', rotStart: '', rotEnd: '', site: 'ONG', setting: '', category: '', complexity: 'Average', advisor: '', detail: '-', logBook: '0', epa: '0' }, b || {});
+    const v = Object.assign({ course: '', courseName: '', rotStart: '', rotEnd: '', site: 'ONG', setting: '', category: '', complexity: 'Average', advisor: '', detail: '-', logBook: '1', epa: '0' }, b || {});   // บล็อกใหม่ติ๊ก log book ไว้ก่อน
     const yr = S.me.user.year, courses = S.me.courses;
     // ศศ511/อย511 (ปฏิบัติการทางคลินิก) ขึ้นก่อน ศศ501/อย501 (ทฤษฎี) เสมอ
     const PREF = { 'ศศ511': 'ศศ501', 'อย511': 'อย501' };
@@ -826,6 +826,7 @@
   const ADMIN_FILTERS = [['active', 'งานค้าง'], ['slip_review', 'รอตรวจสลิป'], ['paid', 'รอกรอก'], ['in_progress', 'กำลังกรอก'], ['done', 'เสร็จแล้ว'], ['', 'ทั้งหมด']];
   PAGES.admin = async function (p) {
     if (p.o) return adminOrder(p.o);
+    if (p.u && p.ec) return adminCaseEdit(p.u, p.ec);
     if (p.u) return adminUser(p.u);
     if (p.t === 'users') return adminUsers(p);
     if (p.t === 'stats') return adminStats(p);
@@ -1428,7 +1429,8 @@
           <span class="muted small">${range(c.careStart, c.careEnd)}</span>
           ${c.status === 'open' && c.missing.length ? `<span class="miss">ขาด: ${esc(c.missing.join(', '))}</span>` : ''}
           ${c.locked ? `<span class="lockline"><i class="fas fa-lock"></i> ${esc(c.locked)}</span>` : ''}
-        </span></label>`;
+        </span>
+        <button class="btn sm light" data-edit="${esc(c.caseId)}" type="button" aria-label="แก้ไขเคส"><i class="fas fa-pen"></i></button></label>`;
     const blockCard = b => {
       const cs = d.cases.filter(c => c.blockId === b.blockId);
       return `<div class="card ublock">
@@ -1499,6 +1501,7 @@
     };
     app.onclick = e => {
       const op = e.target.closest('[data-open]'); if (op) { e.preventDefault(); return go('admin', { o: op.dataset.open }); }
+      const ed = e.target.closest('[data-edit]'); if (ed) { e.preventDefault(); return go('admin', { u: uid, ec: ed.dataset.edit }); }
       const t = e.target.closest('#selAll,#selNone');
       if (t) {
         sel.b.clear(); sel.c.clear(); sel.o.clear();
@@ -1531,6 +1534,63 @@
       } catch (err) { toast(err.message, true); busy(btn, false); }
     };
     sync();
+  }
+
+  /** admin แก้เคสของผู้ใช้ (ทุกสถานะ — เคสที่สั่งกรอกแล้วย้ายบล็อกไม่ได้) */
+  async function adminCaseEdit(uid, caseId) {
+    const d = await api('adminUser', { userId: uid });
+    const c = d.cases.find(x => x.caseId === caseId);
+    if (!c) throw new Error('ไม่พบเคส (อาจถูกลบไปแล้ว)');
+    const name = d.user.fullName || d.user.displayName || 'ผู้ใช้';
+    $('#title').textContent = 'แก้เคส HN ' + c.hn;
+    fillAdvisorList();
+    let pt = c.ptType;
+    const open = c.status === 'open';
+    app.onclick = null; app.onchange = null;
+    app.innerHTML = `
+      <div class="card">
+        <div class="muted small"><i class="fas fa-user"></i> ${esc(name)} · ปี ${esc(d.user.year || '—')} · รหัส ${esc(d.user.studentId || '—')}</div>
+        ${!open ? `<div class="box warnbox" style="margin-top:10px">${esc(c.locked || (c.status === 'filled' ? 'เคสนี้กรอกเข้า SMART แล้ว' : 'เคสนี้สั่งกรอกแล้ว'))} — แก้แล้วดาวน์โหลด CSV ใหม่ / แก้ใน SMART ให้ตรงกันด้วย</div>` : ''}
+        <label>บล็อก</label><select id="block"${open ? '' : ' disabled'}>${d.blocks.map(b => `<option value="${esc(b.blockId)}"${b.blockId === c.blockId ? ' selected' : ''}>${esc(b.course)} ${esc(b.courseName)} (${range(b.rotStart, b.rotEnd)})</option>`).join('')}</select>
+        <label>ประเภทผู้ป่วย</label>
+        <div class="seg" id="pt">${O.ptType.map(o => `<button type="button" data-v="${esc(o.value)}" class="${o.value === pt ? 'on' : ''}">${esc(o.text)}</button>`).join('')}</div>
+        <label>HN</label><input id="hn" value="${esc(c.hn)}" autocomplete="off">
+        <div class="row"><div><label>วันเริ่มดูแล</label><input type="date" id="careStart" value="${esc(c.careStart)}"></div>
+          <div><label>วันที่ D/C</label><input type="date" id="careEnd" value="${esc(c.careEnd)}"></div></div>
+      </div>
+      <div class="card">
+        <label>Diagnosis</label><textarea id="dx">${esc(c.diagnosis)}</textarea>
+        <div class="row"><div><label>ICD-10</label><input id="icd" value="${esc(c.icd10)}" autocapitalize="characters" autocomplete="off"></div>
+          <div style="flex:1.6"><label>กลุ่มโรค</label><select id="dg">${options(O.diseaseGroup.map(g => ({ value: g.value, text: g.value + ' ' + g.text })), c.diseaseGroup, '— เลือก —')}</select></div></div>
+        <label>รายละเอียด</label><textarea id="detail" style="min-height:50px">${esc(c.detail)}</textarea>
+        <label>อาจารย์</label><input id="advisor" list="advisorList" value="${esc(c.advisor)}" autocomplete="off" placeholder="เว้นว่าง = ใช้ค่าบล็อก">
+        <label>Clinical setting</label><select id="setting">${options(O.setting, c.setting, '(ใช้ค่าบล็อก)')}</select>
+        <div class="row"><div><label>Category</label><select id="category">${options(O.category, c.category, '(ใช้ค่าบล็อก)')}</select></div>
+          <div><label>Complexity</label><select id="complexity">${options(O.complexity, c.complexity, '(ใช้ค่าบล็อก)')}</select></div></div>
+        ${open && c.missing && c.missing.length ? `<div class="miss" style="margin-top:10px">ขาด: ${esc(c.missing.join(', '))}</div>` : ''}
+      </div>
+      <label class="unotify" style="margin:2px 4px"><input type="checkbox" id="notify" class="ck"> แจ้งผู้ใช้ในแชทว่าทีมงานแก้เคสนี้</label>
+      <div style="height:84px"></div>`;
+    $('#pt').onclick = e => {
+      const bt = e.target.closest('button'); if (!bt) return;
+      pt = bt.dataset.v;
+      $('#pt').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === bt));
+    };
+    const bar = bottom('<button class="btn ghost" id="cancelEdit">ยกเลิก</button><button class="btn" id="saveEdit"><i class="fas fa-check"></i> บันทึก</button>');
+    bar.querySelector('#cancelEdit').onclick = () => go('admin', { u: uid }, true);
+    bar.querySelector('#saveEdit').onclick = async ev => {
+      const btn = ev.currentTarget;
+      busy(btn, true);
+      try {
+        const r = await api('adminSaveCase', { userId: uid, notify: $('#notify').checked, case: {
+          caseId, blockId: $('#block').value, ptType: pt, hn: $('#hn').value.trim(), careStart: $('#careStart').value, careEnd: $('#careEnd').value,
+          diagnosis: $('#dx').value.trim(), icd10: $('#icd').value.trim(), diseaseGroup: $('#dg').value, detail: $('#detail').value.trim(),
+          advisor: $('#advisor').value.trim(), setting: $('#setting').value, category: $('#category').value, complexity: $('#complexity').value } });
+        Object.keys(AC).forEach(k => delete AC[k]);
+        toast(r.changed.length ? 'บันทึกแล้ว · แก้ ' + r.changed.join(', ') : 'ไม่มีอะไรเปลี่ยน');
+        go('admin', { u: uid }, true);
+      } catch (err) { toast(err.message, true); busy(btn, false); }
+    };
   }
 
   async function adminOrder(orderId) {
