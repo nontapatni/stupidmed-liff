@@ -153,7 +153,8 @@
     $('#backBtn').hidden = page === 'home';
     headNav(page, p);
     document.querySelectorAll('.sticky-bottom').forEach(n => n.remove());
-    document.body.classList.toggle('wide', page === 'admin');
+    document.body.classList.toggle('wide', page === 'admin' || page === 'home' || page === 'cases');
+    document.body.dataset.page = page;
     app.onkeydown = null; app.oninput = null; app.onchange = null;
     if (!S.me.user && page !== 'register' && page !== 'admin') return go('register', {}, true);
     if (page === 'admin' && !S.me.isAdmin) { app.innerHTML = '<div class="card empty"><div class="ic"><i class="fas fa-lock"></i></div><b>ไม่มีสิทธิ์เข้าหน้านี้</b></div>'; return; }
@@ -170,7 +171,7 @@
     const n = $('#hnav');
     if (!n) return;
     if (!S.me || !S.me.user) { n.innerHTML = ''; n.onclick = null; return; }
-    const b = (pg, ic, label, q, on) => `<button class="hn${on ? ' on' : ''}" data-hn="${pg}" data-hq="${esc(JSON.stringify(q || {}))}" title="${label}" aria-label="${label}"><i class="fas fa-${ic}"></i></button>`;
+    const b = (pg, ic, label, q, on, cls) => `<button class="hn${on ? ' on' : ''}${cls ? ' ' + cls : ''}" data-hn="${pg}" data-hq="${esc(JSON.stringify(q || {}))}" title="${label}" aria-label="${label}"><i class="fas fa-${ic}"></i><span>${label}</span></button>`;
     let h;
     if (page === 'admin') {
       const t = p.t || (p.o || p.u ? '' : 'orders');
@@ -179,7 +180,7 @@
         b('home', 'house', 'หน้าผู้ใช้', {}, false);
     } else {
       h = b('home', 'house', 'หน้าแรก', {}, page === 'home') + b('cases', 'list-ul', 'เคสของฉัน', {}, page === 'cases') +
-        b('case', 'plus', 'เพิ่มเคส', {}, page === 'case' && !p.c && !p.id && !p.draft) + b('order', 'paper-plane', 'สั่งกรอก', {}, page === 'order') +
+        b('case', 'plus', 'เพิ่มเคส', {}, page === 'case' && !p.c && !p.id && !p.draft) + b('order', 'paper-plane', 'สั่งกรอก', {}, page === 'order') + b('register', 'user', 'ฉัน', {}, page === 'register', 'dk') +
         (S.me.isAdmin ? b('admin', 'shield-halved', 'Admin', {}, false) : '');
     }
     n.innerHTML = h;
@@ -301,14 +302,13 @@
     };
     const past = ended.concat(archived);
 
-    app.innerHTML = `${head}
+    app.innerHTML = `<div class="home">${head}
       ${S.me.isAdmin ? '<section class="apanel" id="apanel"><div class="ap-h"><span><i class="fas fa-shield-halved"></i> Admin</span><button data-go="admin">เปิดหน้า Admin <i class="fas fa-arrow-right"></i></button></div><div class="ap-grid sk">' + '<div></div>'.repeat(4) + '</div></section>' : ''}
-      ${quick}${todoHtml}
-      <div class="sec-h outside"><h3>บล็อกที่กำลังทำ${live.length > 1 ? ` <span class="count gray">${live.length}</span>` : ''}</h3><button class="link" data-go="block"><i class="fas fa-plus"></i> บล็อกใหม่</button></div>
-      ${live.length ? live.map(bcard).join('') : emptyB}
-      ${orderHtml}
-      ${past.length ? `<details class="past"><summary>บล็อกที่จบ / เก็บแล้ว (${past.length})</summary><section class="card flush" style="margin-top:10px">${past.map(brow).join('')}</section></details>` : ''}
-      <p class="foot">${esc(S.me.user.fullName)} · ปี ${esc(S.me.user.year)} · <a href="#" data-go="register">แก้ข้อมูล</a></p>`;
+      <div class="h-side">${quick}${todoHtml}<div class="h-ord">${orderHtml}</div></div>
+      <div class="h-main"><div class="sec-h outside"><h3>บล็อกที่กำลังทำ${live.length > 1 ? ` <span class="count gray">${live.length}</span>` : ''}</h3><button class="link" data-go="block"><i class="fas fa-plus"></i> บล็อกใหม่</button></div>
+      <div class="bgrid">${live.length ? live.map(bcard).join('') : emptyB}</div>
+      ${past.length ? `<details class="past"><summary>บล็อกที่จบ / เก็บแล้ว (${past.length})</summary><section class="card flush" style="margin-top:10px">${past.map(brow).join('')}</section></details>` : ''}</div>
+      <p class="foot">${esc(S.me.user.fullName)} · ปี ${esc(S.me.user.year)} · <a href="#" data-go="register">แก้ข้อมูล</a></p></div>`;
     if (S.me.isAdmin) homeAdmin();
     app.onclick = e => {
       const t = e.target.closest('[data-go],[data-edit],[data-list],[data-add],[data-order],[data-pay],[data-case],[data-act]');

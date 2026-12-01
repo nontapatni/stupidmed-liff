@@ -766,3 +766,71 @@ details.past { margin-top: 18px; }
 .todo.red { background: #fff; box-shadow: inset 3px 0 0 var(--red); }
 .otable tr.hl, .list-item.hl { background: #fffaf7; }
 #go { background: var(--orange); } #go:hover { background: #f0652d; }
+
+/* ================= v6 รองรับคอม / แท็บเล็ต ================= */
+.hnav .hn span { display: none; }
+.hnav .hn.dk { display: none; }
+/* หน้าแรก: มือถือเรียงเป็นแถวเดียว (wrapper โปร่ง) */
+.home { display: flex; flex-direction: column; }
+.home > * { min-width: 0; }
+.h-side, .h-main { display: contents; }
+.greet { order: 0; } .apanel { order: 1; } .quick { order: 2; } .h-side > .sec-h, .h-side > section.card.flush { order: 3; }
+.h-main > * { order: 4; } .h-ord { order: 5; } .home > .foot { order: 9; }
+.h-ord:empty { display: none; }
+
+@media (min-width: 960px) {
+  html, body { font-size: 15px; }
+  .top { padding-left: max(20px, calc((100vw - 1180px) / 2)); padding-right: max(20px, calc((100vw - 1180px) / 2)); }
+  .hnav { gap: 6px; }
+  .hnav .hn, .hnav .hn.dk { width: auto; height: 36px; padding: 0 12px; display: inline-flex; gap: 7px; font: inherit; font-size: 13.5px; font-weight: 600; }
+  .hnav .hn span { display: inline; }
+  body.wide main, main { max-width: 1180px; padding: 22px 20px 48px; }
+  body:not(.wide) main { max-width: 780px; }
+  .tabbar { display: none; }
+  .toast { bottom: 28px; }
+  /* แถบล่างของฟอร์ม/รายการ อยู่กลางตามความกว้างเนื้อหา */
+  .sticky-bottom:not(.tabbar) .inner { max-width: 780px; }
+  body[data-page=cases] .sticky-bottom .inner { max-width: 1140px; }
+  body[data-page=cases] main { padding-bottom: 110px; }
+
+  /* หน้าแรก: 2 คอลัมน์ — ซ้าย บล็อก / ขวา admin ทางลัด ต้องทำ งาน */
+  .home { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-areas: "greet greet" "main side" "main side2" "foot foot";
+    grid-template-rows: auto auto 1fr auto; column-gap: 22px; align-items: start; }
+  .home > .greet { grid-area: greet; }
+  .home > .apanel { grid-area: side; }
+  .h-side, .h-main { display: block; min-width: 0; }
+  .h-main { grid-area: main; }
+  .h-side { grid-area: side2; }
+  .home > .foot { grid-area: foot; }
+  .h-main > .sec-h.outside:first-child { margin-top: 2px; }
+  .h-side .quick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quick button { flex-direction: row; justify-content: flex-start; padding: 10px 12px; font-size: 13px; }
+  .quick button span { width: 32px; height: 32px; }
+  .bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+  .bgrid .bcard { margin-bottom: 0; display: flex; flex-direction: column; }
+  .bgrid .bc-acts { margin-top: auto; }
+  .bgrid .bc-empty + .bc-acts, .bgrid .bc-stats + .bc-acts { margin-top: 12px; }
+  .greet-name { font-size: 26px; }
+  .btn:hover, .quick button:hover, .todo2:hover, .bc-top:hover b, .ap-list button:hover { cursor: pointer; }
+  .quick button:hover, .todo2:hover { background: var(--surface-2); }
+  .bcard { transition: box-shadow .15s, border-color .15s; }
+  .bcard:hover { border-color: var(--line-strong); box-shadow: 0 4px 16px rgba(20,32,36,.07); }
+
+  /* หน้าเคส: การ์ดเคส 2 คอลัมน์ */
+  body[data-page=cases] main > .card:first-child { max-width: none; }
+  .clist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .crow:hover, .urow-btn:hover, .otable tr[data-o]:hover { background: var(--row-hover); }
+
+  /* admin */
+  .kpis.four .kpi { padding: 14px; }
+  .kpis.four .kpi-h { flex-direction: row; align-items: center; font-size: 13px; }
+  .kpis.four .kpi > span { display: block; }
+  .kpis.four .kpi > b { font-size: 26px; }
+}
+@media (min-width: 960px) and (max-width: 1100px) { .home { grid-template-columns: minmax(0, 1fr) 320px; } }
+/* แท็บเล็ต / iPad: บล็อกและเคส 2 คอลัมน์ */
+@media (min-width: 700px) and (max-width: 959px) {
+  .bgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .bgrid .bcard { margin: 0; display: flex; flex-direction: column; } .bgrid .bc-acts { margin-top: auto; }
+  .clist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
