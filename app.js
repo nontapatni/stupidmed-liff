@@ -30,7 +30,7 @@
   }
   function busy(btn, on) { if (!btn) return; btn.disabled = on; if (on) { btn.dataset.t = btn.innerHTML; btn.innerHTML = '<i class="fas fa-circle-notch spin"></i> กำลังบันทึก'; } else if (btn.dataset.t) btn.innerHTML = btn.dataset.t; }
 
-  const READS = ['me', 'boot', 'dashboard', 'getEmrDraft', 'adminOrders', 'adminOrderDetail', 'adminSlip', 'adminCred', 'adminUsers', 'adminUser'];
+  const READS = ['me', 'boot', 'dashboard', 'getEmrDraft', 'adminOrders', 'adminOrderDetail', 'adminSlip', 'adminCred', 'adminUsers', 'adminUser', 'adminStats'];
   let mutSeq = 0;
   async function api(action, data) {
     await S.ready;   // หน้าที่แสดงจากแคชก่อน LIFF พร้อม จะรอ token ตรงนี้
@@ -219,7 +219,7 @@
       const left = cur.rotEnd ? daysBetween(today, cur.rotEnd) : null;
       const leftTxt = left == null ? '' : left > 0 ? `เหลืออีก ${left} วันลงกอง` : left === 0 ? 'ลงกองวันนี้' : 'ลงกองแล้ว';
       hero = `<section class="hero">
-        <div class="hero-top"><span>${hello}, ${first}</span><span class="pill-w">ปี ${esc(S.me.user.year)}</span></div>
+        <div class="hero-top"><span>${hello}, ${first}</span><span class="pill-w">ปี ${esc(S.me.user.year)}${S.me.user.rotation ? ' · ' + esc(S.me.user.rotation) : ''}</span></div>
         <div class="hero-mid"><div class="hero-txt"><div class="eyebrow">บล็อกปัจจุบัน</div>
           <div class="hero-title">${esc(cur.course)} ${esc(cur.courseName)}</div>
           <div class="hero-sub">${range(cur.rotStart, cur.rotEnd)} · ${esc(optText(O.site, cur.site))}</div>
@@ -235,7 +235,7 @@
           <button class="solid" data-order="${cur.blockId}"${s.ready ? '' : ' disabled'}><i class="fas fa-paper-plane"></i>สั่งกรอก${s.ready ? ' ' + s.ready : ''}</button></div>
       </section>`;
     } else {
-      hero = `<section class="hero"><div class="hero-top"><span>${hello}, ${first}</span><span class="pill-w">ปี ${esc(S.me.user.year)}</span></div>
+      hero = `<section class="hero"><div class="hero-top"><span>${hello}, ${first}</span><span class="pill-w">ปี ${esc(S.me.user.year)}${S.me.user.rotation ? ' · ' + esc(S.me.user.rotation) : ''}</span></div>
         <div class="hero-title" style="margin-top:6px">เริ่มจากสร้างบล็อก</div>
         <div class="hero-sub">สร้างครั้งเดียวต่อ rotation แล้วส่งรูป EMR ในแชทหรือเพิ่มเคสได้เรื่อย ๆ — พิมพ์ "สร้างบล็อก" ในแชทก็ได้</div>
         <div class="hero-acts one"><button class="solid" data-go="block"><i class="fas fa-sliders"></i>สร้างบล็อกแรก</button></div></section>`;
@@ -262,6 +262,7 @@
     if (noHn.length) todo.push({ cls: 'red', t: `${noHn.length} เคสยังไม่มี HN`, sub: 'พิมพ์ HN ในแชท หรือแตะเพื่อแก้', tag: 'ด่วน', attr: noHn.length === 1 ? `data-case="${noHn[0].caseId}"` : `data-list="${noHn[0].blockId}"` });
     const otherBad = badAll.filter(c => c.hn);
     if (otherBad.length) todo.push({ cls: 'amber', t: `${otherBad.length} เคสข้อมูลไม่ครบ`, sub: 'ขาด ' + [...new Set(otherBad.flatMap(c => c.missing))].slice(0, 3).join(', '), tag: 'แก้', attr: otherBad.length === 1 ? `data-case="${otherBad[0].caseId}"` : `data-list="${otherBad[0].blockId}"` });
+    if (!S.me.user.rotation && ((S.me.rotGroups || {})[S.me.user.year] || []).length) todo.push({ cls: 'amber', t: 'เลือกกลุ่ม rotation', sub: 'ปี ' + esc(S.me.user.year) + ' มีหลายกลุ่ม เลือกให้ตรงตาราง', tag: 'ตั้งค่า', attr: 'data-go="register"' });
     if (S.me.smart && !S.me.smart.has) todo.push({ cls: 'amber', t: 'ใส่บัญชี SMART', sub: 'ครั้งเดียว ใช้ทุกครั้งที่สั่งกรอก', tag: 'ตั้งค่า', attr: 'data-go="register"' });
     d.orders.filter(o => o.status === 'pending_slip').forEach(o => todo.push({ cls: 'amber', t: `ชำระเงินงาน ${esc(o.orderId)}`, sub: `${o.caseCount} เคส${Number(o.amount) ? ' · ' + o.amount + ' บาท' : ''} · ส่งสลิปในแชทได้เลย`, tag: 'รอสลิป', attr: `data-pay="${esc(o.orderId)}"` }));
     blocks.forEach(b => { const r = blockStats(b).ready; if (r) todo.push({ cls: 'blue', t: `${r} เคสพร้อมสั่งกรอก`, sub: `${esc(b.course)} · ส่งให้ทีมงานกรอก SMART`, tag: 'แนะนำ', attr: `data-order="${b.blockId}"` }); });
@@ -293,7 +294,7 @@
     };
 
     app.innerHTML = `
-      ${S.me.isAdmin ? `<button class="card tap admin-link" data-go="admin"><div class="card-head"><div class="ic"><i class="fas fa-user-shield"></i></div><div style="flex:1;text-align:left"><div class="card-title" style="color:var(--purple)">หน้า Admin</div><div class="muted small">ตรวจสลิป · รับงาน · ดาวน์โหลด CSV</div></div><i class="fas fa-chevron-right chev"></i></div></button>` : ''}
+      ${S.me.isAdmin ? `<button class="card tap admin-link" data-go="admin"><div class="card-head"><div class="ic"><i class="fas fa-user-shield"></i></div><div style="flex:1;text-align:left"><div class="card-title" style="color:var(--purple)">หน้า Admin</div><div class="muted small">ตรวจสลิป · รับงาน · ภาพรวมรายได้</div></div><i class="fas fa-chevron-right chev"></i></div></button>` : ''}
       ${hero}${kpis}${todoHtml}${status}${orderHtml}
       <div class="sec-h outside"><h3>บล็อก / rotation</h3><button class="link" data-go="block"><i class="fas fa-plus"></i> บล็อกใหม่</button></div>
       ${blocks.length ? `<section class="card flush">${blocks.map(brow).join('')}</section>` : ''}
@@ -327,6 +328,7 @@
       <label>รหัสนิสิต <span class="req">*</span></label><input id="sid" inputmode="numeric" value="${esc(u.studentId || '')}">
       <label>ชั้นปี <span class="req">*</span></label>
       <div class="seg" id="yr">${['4', '5', '6'].map(y => `<button type="button" data-y="${y}" class="${u.year === y ? 'on' : ''}">ปี ${y}</button>`).join('')}</div>
+      <div id="rotBox"></div>
     </div>
     <h2 id="smartH"><i class="fas fa-key"></i> บัญชี SMART</h2>
     <div class="card">
@@ -337,8 +339,20 @@
       ${sm.has ? '' : '<label class="check"><input type="checkbox" id="agree"> ยินยอมให้ทีมงานใช้บัญชีนี้กรอกเคสที่ฉันสั่ง</label>'}
       ${sm.has ? '<button type="button" class="link" id="delSmart" style="margin-top:10px;color:var(--maroon)"><i class="fas fa-trash"></i> ลบบัญชี SMART ออกจากระบบ</button>' : ''}
     </div>`;
-    let year = u.year || '';
-    $('#yr').onclick = e => { const b = e.target.closest('button'); if (!b) return; year = b.dataset.y; [...$('#yr').children].forEach(x => x.classList.toggle('on', x === b)); };
+    let year = u.year || '', rot = u.rotation || '';
+    // กลุ่ม rotation: admin ตั้งต่อชั้นปี (ปีที่ไม่มีกลุ่ม = ไม่ถาม)
+    const RG = S.me.rotGroups || {};
+    const rotList = () => RG[year] || [];
+    const drawRot = () => {
+      const list = rotList();
+      if (rot && list.indexOf(rot) < 0) rot = '';
+      $('#rotBox').innerHTML = list.length ? `<label>กลุ่ม rotation <span class="req">*</span></label>
+        <div class="seg wrap" id="rot">${list.map(g => `<button type="button" data-r="${esc(g)}" class="${g === rot ? 'on' : ''}">${esc(g)}</button>`).join('')}</div>
+        <div class="hint">ตามตารางวน rotation ของชั้นปี</div>` : '';
+    };
+    drawRot();
+    $('#yr').onclick = e => { const b = e.target.closest('button'); if (!b) return; year = b.dataset.y; [...$('#yr').children].forEach(x => x.classList.toggle('on', x === b)); drawRot(); };
+    $('#rotBox').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; rot = b.dataset.r; [...$('#rot').children].forEach(x => x.classList.toggle('on', x === b)); };
     $('#eye').onclick = () => { const i = $('#sp'); i.type = i.type === 'password' ? 'text' : 'password'; $('#eye').innerHTML = i.type === 'password' ? '<i class="fas fa-eye"></i>' : '<i class="fas fa-eye-slash"></i>'; };
     if ($('#delSmart')) $('#delSmart').onclick = async () => {
       if (!confirm('ลบบัญชี SMART ออกจากระบบ?\nงานที่ยังไม่เสร็จ ทีมงานจะกรอกไม่ได้จนกว่าจะใส่ใหม่')) return;
@@ -349,12 +363,14 @@
     $('#save').onclick = async e => {
       const su = $('#su').value.trim(), sp = $('#sp').value;
       if (!$('#sid').value.trim()) return toast('กรอกรหัสนิสิต', true);
+      if (!year) return toast('เลือกชั้นปี', true);
+      if (rotList().length && !rot) { $('#rotBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast('เลือกกลุ่ม rotation', true); }
       if (!su) return toast('กรอก username ของ SMART', true);
       if (!sm.has && !sp) return toast('กรอก password ของ SMART', true);
       if ($('#agree') && !$('#agree').checked) return toast('ติ๊กยินยอมก่อน', true);
       busy(e.target, true);
       try {
-        const r = await api('register', { fullName: $('#fn').value, studentId: $('#sid').value, year, smartUser: su, smartPass: sp, consent: !!($('#agree') ? $('#agree').checked : sm.has) });
+        const r = await api('register', { fullName: $('#fn').value, studentId: $('#sid').value, year, rotation: rot, smartUser: su, smartPass: sp, consent: !!($('#agree') ? $('#agree').checked : sm.has) });
         $('#sp').value = '';
         S.me.smart = r.smart || { has: true, user: su };
         delete r.smart;
@@ -772,6 +788,8 @@
     if (p.o) return adminOrder(p.o);
     if (p.u) return adminUser(p.u);
     if (p.t === 'users') return adminUsers(p);
+    if (p.t === 'stats') return adminStats(p);
+    if (p.t === 'settings') return adminSettings();
     const f = p.f == null ? 'active' : p.f;
     const key = 'L:' + f, seq = viewSeq;
     if (AC[key]) {   // แสดงรายการเดิมทันที แล้วดึงใหม่เบื้องหลัง
@@ -812,14 +830,14 @@
       ${list.length ? `<div class="card flush"><table class="otable"><thead><tr><th>งาน</th><th>ผู้ใช้</th><th>วิชา</th><th>เคส</th><th>ยอด</th><th>สถานะ</th><th></th></tr></thead><tbody>
         ${list.map(o => `<tr class="${o.status === 'slip_review' ? 'hl' : ''}" data-o="${esc(o.orderId)}" tabindex="0">
           <td data-l="งาน"><b class="mono">${esc(o.orderId)}</b></td>
-          <td data-l="ผู้ใช้"><b>${esc(o.userName)}</b> <span class="muted small">ปี ${esc(o.year)}</span>${o.assignee ? `<div class="muted small"><i class="fas fa-user-check"></i> ${esc(o.assignee)}</div>` : ''}</td>
+          <td data-l="ผู้ใช้"><b>${esc(o.userName)}</b> <span class="muted small">ปี ${esc(o.year)}${o.rotation ? ' · ' + esc(o.rotation) : ''}</span>${o.assignee ? `<div class="muted small"><i class="fas fa-user-check"></i> ${esc(o.assignee)}</div>` : ''}</td>
           <td data-l="วิชา">${esc(o.course)} <span class="muted small">${esc(o.courseName)}</span></td>
           <td data-l="เคส" class="num">${o.caseCount}</td><td data-l="ยอด" class="num">${Number(o.amount) || 0} บาท</td>
           <td data-l="สถานะ"><span class="badge ${STATUS_BADGE[o.status] || ''}">${esc(o.statusText)}</span></td>
           <td class="octa">${actBtn(o)}<i class="fas fa-chevron-right chev"></i></td></tr>`).join('')}</tbody></table></div>`
         : '<div class="card empty"><div class="ic"><i class="fas fa-mug-hot"></i></div><b>ไม่มีงาน</b></div>'}`;
     app.onclick = e => {
-      const tb = e.target.closest('[data-atab]'); if (tb) return go('admin', tb.dataset.atab === 'users' ? { t: 'users' } : {}, true);
+      const tb = e.target.closest('[data-atab]'); if (tb) return atabGo(tb.dataset.atab);
       const c = e.target.closest('[data-f]'); if (c) return go('admin', { f: c.dataset.f }, true);
       const t = e.target.closest('[data-o]'); if (t) return go('admin', { o: t.dataset.o });
       if (e.target.id === 'ext') { e.preventDefault(); liff.openWindow({ url: location.href, external: true }); }
@@ -830,8 +848,9 @@
 
   function adminTabs(on) {
     const t = (k, ic, label) => `<button class="chip${k === on ? ' on' : ''}" data-atab="${k}"><i class="fas fa-${ic}"></i> ${label}</button>`;
-    return `<div class="filters" style="margin-bottom:12px">${t('orders', 'list-check', 'คิวงาน')}${t('users', 'users', 'ผู้ใช้ทั้งหมด')}</div>`;
+    return `<div class="filters" style="margin-bottom:12px">${t('orders', 'list-check', 'คิวงาน')}${t('stats', 'chart-column', 'ภาพรวม')}${t('users', 'users', 'ผู้ใช้ทั้งหมด')}${t('settings', 'gear', 'ตั้งค่า')}</div>`;
   }
+  const atabGo = k => go('admin', k === 'orders' ? {} : { t: k }, true);
 
   const initial = n => esc(String(n || '?').trim().charAt(0).toUpperCase());
   const ptShort = c => c.ptType === 'ผู้ป่วยนอก' ? 'OPD' : c.ptType === 'ผู้ป่วยใน' ? 'IPD' : 'ไม่ระบุ';
@@ -851,7 +870,7 @@
             <span class="uav">${initial(u.name)}</span>
             <span class="ubody">
               <span class="uname"><b>${esc(u.name)}</b>${u.live ? `<span class="tag purple">งานค้าง ${u.live}</span>` : ''}</span>
-              <span class="muted small">ปี ${esc(u.year || '—')} · รหัส ${esc(u.studentId || '—')}</span>
+              <span class="muted small">ปี ${esc(u.year || '—')}${u.rotation ? ' · กลุ่ม ' + esc(u.rotation) : ''} · รหัส ${esc(u.studentId || '—')}</span>
               <span class="ustats">${stat('layer-group', u.blocks, 'บล็อก')}${stat('notes-medical', u.cases, 'เคส')}${stat('receipt', u.orders, 'งาน')}</span>
             </span>
             <i class="fas fa-chevron-right chev"></i>
@@ -860,13 +879,293 @@
       const inp = $('#uq');
       inp.oninput = () => { history.replaceState(null, '', location.pathname + '?' + new URLSearchParams({ p: 'admin', t: 'users', q: inp.value })); p.q = inp.value; const pos = inp.selectionStart; draw(list); const n = $('#uq'); n.focus(); n.setSelectionRange(pos, pos); };
       app.onclick = e => {
-        const tb = e.target.closest('[data-atab]'); if (tb) return go('admin', tb.dataset.atab === 'users' ? { t: 'users' } : {}, true);
+        const tb = e.target.closest('[data-atab]'); if (tb) return atabGo(tb.dataset.atab);
         const r = e.target.closest('[data-u]'); if (r) return go('admin', { u: r.dataset.u });
       };
     };
     if (AC.users) { draw(AC.users); api('adminUsers').then(l => { const ch = JSON.stringify(l) !== JSON.stringify(AC.users); AC.users = l; if (ch) draw(l); }).catch(() => {}); return; }
     AC.users = await api('adminUsers');
     draw(AC.users);
+  }
+
+  // ------------------------------------------------------------ admin: ภาพรวม (แดชบอร์ดสถิติ)
+  // ข้อมูลดิบจาก adminStats (Admin.gs) — คำนวณในเครื่อง เปลี่ยนเดือนได้ทันที
+  const MON_TH = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+  const ym = iso => String(iso || '').slice(0, 7);
+  const ymAdd = (m, k) => { let [y, mo] = m.split('-').map(Number); mo += k; while (mo < 1) { mo += 12; y--; } while (mo > 12) { mo -= 12; y++; } return y + '-' + String(mo).padStart(2, '0'); };
+  const ymLabel = (m, short) => { const [y, mo] = m.split('-').map(Number); return short ? `${TH_M[mo - 1]} ${String(y + 543).slice(2)}` : `${MON_TH[mo - 1]} ${y + 543}`; };
+  const baht = n => Math.round(n || 0).toLocaleString('th-TH');
+  const pct = (a, b) => b ? Math.round(a / b * 100) : null;
+  const PAID_ST = ['paid', 'in_progress', 'done'];   // ชำระแล้ว (รวมงานฟรี) — ไม่นับ merged เพราะยอดรวมเข้างานแม่แล้ว
+  const sum = (arr, f) => arr.reduce((s, x) => s + (f(x) || 0), 0);
+  let statNF = 'all';   // ตัวกรองรายการ "ยังไม่เคยจ่าย"
+
+  /** ป้าย % เทียบเดือนก่อน */
+  function delta(a, b) {
+    if (!b) return a ? '<span class="delta up">ใหม่</span>' : '<span class="delta">—</span>';
+    const p = Math.round((a - b) / b * 100);
+    return `<span class="delta ${p > 0 ? 'up' : p < 0 ? 'down' : ''}">${p ? `<i class="fas fa-arrow-${p > 0 ? 'up' : 'down'}"></i>` : ''}${Math.abs(p)}%</span>`;
+  }
+  /** กราฟแท่ง (SVG) — rows: [{m, label, v, v2, on}]; v2 = ส่วนซ้อนด้านบน (ส่วนลด) */
+  function barSvg(rows, fmt) {
+    const W = 360, H = 176, T = 22, B = 24, ih = H - T - B;
+    const max = Math.max(1, ...rows.map(r => r.v + (r.v2 || 0)));
+    const bw = W / rows.length;
+    const g = rows.map((r, i) => {
+      const x = i * bw + bw * 0.2, w = bw * 0.6;
+      const h1 = r.v / max * ih, h2 = (r.v2 || 0) / max * ih;
+      const y1 = T + ih - h1, y2 = y1 - h2, tot = r.v + (r.v2 || 0);
+      return `<g class="${r.on ? 'on' : ''}" data-m="${r.m}"><title>${esc(r.label)}: ${fmt(r.v)}${r.v2 ? ' + ส่วนลด ' + fmt(r.v2) : ''}</title>
+        <rect x="${i * bw}" y="0" width="${bw}" height="${H}" fill="transparent"/>
+        ${h1 ? `<rect class="b1" x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${w.toFixed(1)}" height="${h1.toFixed(1)}" rx="3"/>` : ''}
+        ${h2 ? `<rect class="b2" x="${x.toFixed(1)}" y="${y2.toFixed(1)}" width="${w.toFixed(1)}" height="${h2.toFixed(1)}" rx="3"/>` : ''}
+        <text class="v" x="${(x + w / 2).toFixed(1)}" y="${(y2 - 6).toFixed(1)}" text-anchor="middle">${tot ? fmt(tot) : ''}</text>
+        <text x="${(x + w / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(r.label)}</text></g>`;
+    }).join('');
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img"><line class="base" x1="0" x2="${W}" y1="${T + ih + .5}" y2="${T + ih + .5}"/>${g}</svg>`;
+  }
+
+  async function adminStats(p) {
+    const seq = viewSeq;
+    const draw = d => { if (seq === viewSeq) drawStats(d, p); };
+    if (AC.stats) { draw(AC.stats); api('adminStats').then(d => { const ch = JSON.stringify(d) !== JSON.stringify(AC.stats); AC.stats = d; if (ch) draw(d); }).catch(() => {}); return; }
+    AC.stats = await api('adminStats');
+    draw(AC.stats);
+  }
+
+  function drawStats(d, p) {
+    const cur = ym(d.today);
+    let m = /^\d{4}-\d{2}$/.test(p.m || '') ? p.m : cur;
+    if (m > cur) m = cur;
+    const prev = ymAdd(m, -1);
+    const listPrice = n => Math.max(d.price.min, n * d.price.perCase);
+    const paid = d.orders.filter(o => PAID_ST.indexOf(o.s) >= 0);
+    const payM = o => ym(o.pa || o.c);
+    const disc = o => Math.max(0, listPrice(o.n) - o.a);
+    const inMonth = mm => paid.filter(o => payM(o) === mm);
+    const pm = inMonth(m), pp = inMonth(prev);
+
+    // ---- ผู้ใช้
+    const newOf = mm => d.users.filter(u => ym(u.c) === mm).length;
+    const newM = newOf(m), newP = newOf(prev);
+    const before = d.users.filter(u => ym(u.c) && ym(u.c) < m).length;
+    const totalEnd = d.users.filter(u => !ym(u.c) || ym(u.c) <= m).length;
+    const growth = pct(newM, before);
+
+    // ---- รายได้ / ส่วนลด
+    const incM = sum(pm, o => o.a), incP = sum(pp, o => o.a), incAll = sum(paid, o => o.a);
+    const discM = sum(pm, disc), discP = sum(pp, disc);
+    const freeM = pm.filter(o => o.p === 'free1');
+    const discFreeM = sum(freeM, disc), discOtherM = discM - discFreeM;
+    const casesM = sum(pm, o => o.n);
+    const paidJobsM = pm.filter(o => o.a > 0);
+    const aov = paidJobsM.length ? incM / paidJobsM.length : 0;
+    const owe = d.orders.filter(o => o.s === 'pending_slip' || o.s === 'slip_review');
+    const oweAmt = sum(owe, o => o.a);
+
+    // ---- การใช้ซ้ำ (นับถึงสิ้นเดือนที่เลือก)
+    const upto = paid.filter(o => payM(o) <= m);
+    const by = {};
+    upto.forEach(o => { (by[o.u] = by[o.u] || []).push(o); });
+    const buyers = Object.keys(by);
+    const n1 = buyers.filter(id => by[id].length === 1).length, n2 = buyers.filter(id => by[id].length === 2).length, n3 = buyers.filter(id => by[id].length >= 3).length;
+    const rep = n2 + n3, repRate = pct(rep, buyers.length);
+    const buyersM = [...new Set(pm.map(o => o.u))];
+    const backM = buyersM.filter(id => by[id].some(o => payM(o) < m)).length;
+    const freeUsers = buyers.filter(id => by[id].some(o => o.p === 'free1'));
+    const conv = freeUsers.filter(id => by[id].some(o => o.p !== 'free1' && o.a > 0)).length;
+
+    // ---- ผู้ใช้ที่ยังไม่เคยจ่าย (สถานะปัจจุบัน)
+    const everPaid = new Set(paid.filter(o => o.a > 0).map(o => o.u));
+    const usedFree = new Set(paid.filter(o => o.p === 'free1').map(o => o.u));
+    const pendingU = new Set(owe.map(o => o.u));
+    const never = d.users.filter(u => !everPaid.has(u.id))
+      .map(u => Object.assign({}, u, { kind: pendingU.has(u.id) ? 'pending' : usedFree.has(u.id) ? 'free' : 'none' }))
+      .sort((a, b) => (b.c || '').localeCompare(a.c || ''));
+    const KIND = { none: ['ยังไม่เคยสั่ง', 'gray'], free: ['ใช้แต่โปรฟรี', 'blue'], pending: ['ค้างชำระ', 'amber'] };
+    const nk = k => never.filter(u => u.kind === k).length;
+    if (statNF !== 'all' && !KIND[statNF]) statNF = 'all';
+    const nevShow = never.filter(u => statNF === 'all' || u.kind === statNF);
+
+    // ---- กราฟ 6 เดือน
+    const months = [-5, -4, -3, -2, -1, 0].map(k => ymAdd(m, k));
+    const incRows = months.map(mm => { const os = inMonth(mm); return { m: mm, label: ymLabel(mm, true).split(' ')[0], v: sum(os, o => o.a), v2: sum(os, disc), on: mm === m }; });
+    const userRows = months.map(mm => ({ m: mm, label: ymLabel(mm, true).split(' ')[0], v: newOf(mm), on: mm === m }));
+    const kfmt = n => n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, '') + 'k' : baht(n);
+
+    // ---- ชั้นปี / rotation
+    const yrs = ['4', '5', '6'].map(y => {
+      const us = d.users.filter(u => u.y === y);
+      const groups = (d.rotGroups[y] || []).map(g => [g, us.filter(u => u.r === g).length]);
+      const none = us.filter(u => !u.r || (d.rotGroups[y] || []).indexOf(u.r) < 0).length;
+      return { y, n: us.length, groups, none };
+    });
+
+    const kpi = (cls, ic, label, v, sub) => `<div class="kpi"><div class="kpi-h"><span class="kpi-ic ${cls}"><i class="fas fa-${ic}"></i></span>${label}</div><b class="${cls}">${v}</b><span>${sub}</span></div>`;
+    const leg = (c, t, n) => `<div><span class="dot" style="background:${c}"></span><span>${t}</span><b>${n}</b></div>`;
+    const seg = (n, c) => n ? `<span style="flex:${n};background:${c}"></span>` : '';
+    const noPrice = !d.price.perCase && !d.price.min;
+
+    app.innerHTML = `${adminTabs('stats')}
+      <div class="mnav">
+        <button data-m="${prev}" aria-label="เดือนก่อน"><i class="fas fa-chevron-left"></i></button>
+        <b>${ymLabel(m)}</b>
+        <button data-m="${ymAdd(m, 1)}" aria-label="เดือนถัดไป"${m >= cur ? ' disabled' : ''}><i class="fas fa-chevron-right"></i></button>
+        ${m !== cur ? `<button class="link" data-m="${cur}">กลับเดือนนี้</button>` : `<span class="muted small mnav-r">ข้อมูลถึง ${be(d.today)}</span>`}
+      </div>
+      ${noPrice ? '<div class="box infobox"><i class="fas fa-circle-info"></i><div>ยังไม่ได้ตั้งราคา (Settings: pricePerCase / minPrice) — รายได้และส่วนลดจะเป็น 0 จนกว่าจะตั้ง</div></div>' : ''}
+
+      <section class="hero stat-hero">
+        <div class="hero-top"><span>รายได้สุทธิ · ${ymLabel(m)}</span>${delta(incM, incP)}</div>
+        <div class="sh-big">฿${baht(incM)}</div>
+        <div class="hero-sub">${ymLabel(prev, true)} ฿${baht(incP)} · รวมทั้งหมด ฿${baht(incAll)}</div>
+        <div class="sh-grid">
+          <div><b>${pm.length}</b><span>งานที่ชำระ${freeM.length ? ` (ฟรี ${freeM.length})` : ''}</span></div>
+          <div><b>${casesM}</b><span>เคสที่สั่งกรอก</span></div>
+          <div><b>฿${baht(aov)}</b><span>เฉลี่ยต่องานที่จ่าย</span></div>
+          <div><b>฿${baht(discM)}</b><span>ส่วนลดที่ให้</span></div>
+        </div>
+      </section>
+
+      <section class="kpis four">
+        ${kpi('navy', 'user-plus', 'ผู้ใช้ใหม่', newM, `${delta(newM, newP)} เทียบ ${ymLabel(prev, true)} (${newP})`)}
+        ${kpi('blue', 'arrow-trend-up', 'ฐานผู้ใช้โต', growth == null ? '—' : '+' + growth + '%', `รวม ${totalEnd} คน ณ สิ้นเดือน`)}
+        ${kpi('amber', 'rotate', 'อัตราการใช้ซ้ำ', repRate == null ? '—' : repRate + '%', `${rep} จาก ${buyers.length} คน สั่ง ≥ 2 งาน`)}
+        ${kpi('red', 'user-clock', 'ยังไม่เคยจ่าย', never.length, `${pct(never.length, d.users.length) ?? 0}% ของผู้ใช้ทั้งหมด`)}
+      </section>
+
+      <div class="grid2">
+        <section class="card">
+          <div class="sec-h"><h3>รายได้ 6 เดือน</h3><span class="muted small">แตะแท่งเพื่อดูเดือนนั้น</span></div>
+          ${barSvg(incRows, kfmt)}
+          <div class="legend one">${leg('var(--blue)', 'รายได้สุทธิ', '฿' + baht(sum(incRows, r => r.v)))}${leg('var(--orange)', 'ส่วนลด', '฿' + baht(sum(incRows, r => r.v2)))}</div>
+        </section>
+        <section class="card">
+          <div class="sec-h"><h3>ผู้ใช้ใหม่ 6 เดือน</h3><span class="muted small">${sum(userRows, r => r.v)} คน</span></div>
+          ${barSvg(userRows, n => String(n))}
+          <div class="kv"><span>เคสที่ผู้ใช้บันทึกเดือนนี้</span><b>${d.caseMon[m] || 0}</b></div>
+        </section>
+
+        <section class="card">
+          <div class="sec-h"><h3>การใช้ซ้ำ</h3><span class="muted small">ถึงสิ้น${ymLabel(m, true)}</span></div>
+          <div class="big-n">${repRate == null ? '—' : repRate + '%'}</div>
+          <div class="muted small" style="margin-bottom:12px">ของผู้ที่เคยสั่งงาน (${buyers.length} คน) กลับมาสั่งงานที่ 2 ขึ้นไป</div>
+          ${buyers.length ? `<div class="stack">${seg(n1, 'var(--track)')}${seg(n2, '#74e6ca')}${seg(n3, 'var(--blue)')}</div>
+          <div class="legend">${leg('var(--line-strong)', 'สั่ง 1 งาน', n1)}${leg('#74e6ca', 'สั่ง 2 งาน', n2)}${leg('var(--blue)', 'สั่ง 3 งานขึ้นไป', n3)}</div>` : '<div class="muted small">ยังไม่มีงานที่ชำระ</div>'}
+          <div class="kv" style="margin-top:10px"><span>ลูกค้าเก่ากลับมาสั่งเดือนนี้</span><b>${backM} / ${buyersM.length} คน</b></div>
+          <div class="kv"><span>ใช้โปรฟรีแล้วจ่ายต่อ</span><b>${conv} / ${freeUsers.length} คน${freeUsers.length ? ` · ${pct(conv, freeUsers.length)}%` : ''}</b></div>
+        </section>
+
+        <section class="card">
+          <div class="sec-h"><h3>รายได้ & ส่วนลด</h3><span class="muted small">${ymLabel(m, true)}</span></div>
+          <div class="kv"><span>มูลค่าเต็ม (ราคาปกติ)</span><b>฿${baht(incM + discM)}</b></div>
+          <div class="kv"><span>ส่วนลดโปรสมาชิกใหม่ <span class="tag blue">${freeM.length} งาน</span></span><b class="neg">−฿${baht(discFreeM)}</b></div>
+          <div class="kv"><span>ส่วนลดอื่น ๆ</span><b class="neg">−฿${baht(discOtherM)}</b></div>
+          <div class="kv total"><span>รายได้สุทธิ</span><b>฿${baht(incM)}</b></div>
+          <div class="kv"><span>ส่วนลดเทียบ ${ymLabel(prev, true)}</span><b>฿${baht(discP)} ${delta(discM, discP)}</b></div>
+          <div class="kv"><span>ยอดค้างชำระตอนนี้ <span class="tag amber">${owe.length} งาน</span></span><b>฿${baht(oweAmt)}</b></div>
+          <div class="hint">ส่วนลด = ราคาตามจำนวนเคส (ราคาปัจจุบัน ${d.price.perCase} บาท/เคส${d.price.min ? `, ขั้นต่ำ ${d.price.min}` : ''}) − ยอดที่เก็บจริง</div>
+        </section>
+      </div>
+
+      <section class="card flush">
+        <div class="sec-h pad"><h3>ผู้ใช้ที่ยังไม่เคยจ่าย <span class="count">${never.length}</span></h3></div>
+        <div class="filters pad-x">${[['all', 'ทั้งหมด', never.length], ['none', KIND.none[0], nk('none')], ['free', KIND.free[0], nk('free')], ['pending', KIND.pending[0], nk('pending')]]
+          .map(([k, t, n]) => `<button class="chip${statNF === k ? ' on' : ''}" data-nf="${k}">${t} <b>${n}</b></button>`).join('')}</div>
+        ${nevShow.length ? nevShow.slice(0, 50).map(u => `<button class="urow-btn" data-u="${esc(u.id)}">
+            <span class="uav">${initial(u.n)}</span>
+            <span class="ubody"><span class="uname"><b>${esc(u.n || 'ไม่มีชื่อ')}</b><span class="tag ${KIND[u.kind][1]}">${KIND[u.kind][0]}</span></span>
+              <span class="muted small">ปี ${esc(u.y || '—')}${u.r ? ' · กลุ่ม ' + esc(u.r) : ''} · สมัคร ${be(u.c)} · ${u.cs} เคส</span></span>
+            <i class="fas fa-chevron-right chev"></i></button>`).join('')
+          + (nevShow.length > 50 ? `<div class="muted small pad-x" style="padding-bottom:12px">และอีก ${nevShow.length - 50} คน</div>` : '')
+          : '<div class="empty small" style="padding:18px"><b>ไม่มี</b></div>'}
+      </section>
+
+      <section class="card">
+        <div class="sec-h"><h3>ผู้ใช้ตามชั้นปี / กลุ่ม rotation</h3><button class="link" data-atab="settings"><i class="fas fa-gear"></i> ตั้งกลุ่ม</button></div>
+        ${yrs.map(x => `<div class="yrow"><div class="yrow-h"><b>ปี ${x.y}</b><span class="muted small">${x.n} คน</span></div>
+          <div class="chips">${x.groups.map(([g, n]) => `<span class="chip static">${esc(g)} <b>${n}</b></span>`).join('')}${x.none ? `<span class="chip static muted-chip">${x.groups.length ? 'ยังไม่เลือก' : 'ยังไม่ตั้งกลุ่ม'} <b>${x.none}</b></span>` : ''}</div></div>`).join('')}
+      </section>
+      <p class="foot">รายได้ = งานที่ชำระแล้ว (นับตามวันอนุมัติสลิป) · อัตราการใช้ซ้ำนับงานฟรีเป็น 1 งาน</p>`;
+
+    app.onclick = e => {
+      const tb = e.target.closest('[data-atab]'); if (tb) return atabGo(tb.dataset.atab);
+      const mb = e.target.closest('[data-m]'); if (mb && !mb.disabled) { const q = { t: 'stats' }; if (mb.dataset.m !== cur) q.m = mb.dataset.m; return go('admin', q, true); }
+      const nf = e.target.closest('[data-nf]'); if (nf) { statNF = nf.dataset.nf; const y = window.scrollY; drawStats(d, p); window.scrollTo(0, y); return; }
+      const r = e.target.closest('[data-u]'); if (r) return go('admin', { u: r.dataset.u });
+    };
+  }
+
+  // ------------------------------------------------------------ admin: ตั้งค่า (กลุ่ม rotation ต่อชั้นปี)
+  async function adminSettings() {
+    const seq = viewSeq;
+    document.querySelectorAll('.sticky-bottom').forEach(n => n.remove());
+    if (!AC.stats) AC.stats = await api('adminStats');
+    if (seq !== viewSeq) return;
+    const st = AC.stats;
+    const G = {};
+    ['4', '5', '6'].forEach(y => { G[y] = (st.rotGroups[y] || []).slice(); });
+    const saved = JSON.stringify(G);
+    const cnt = (y, g) => st.users.filter(u => u.y === y && u.r === g).length;
+    // "A-F" → A..F, "A,B,C" / "A B C" → แยก
+    const parse = v => String(v || '').split(/[,\s]+/).filter(Boolean).flatMap(t => {
+      const r = t.match(/^([A-Za-z])[-–]([A-Za-z])$/);
+      if (!r) return [t];
+      const a = r[1].toUpperCase().charCodeAt(0), b = r[2].toUpperCase().charCodeAt(0), out = [];
+      for (let c = Math.min(a, b); c <= Math.max(a, b); c++) out.push(String.fromCharCode(c));
+      return out;
+    });
+    const draw = () => {
+      app.innerHTML = `${adminTabs('settings')}
+        <h2><i class="fas fa-people-group"></i> กลุ่ม rotation</h2>
+        <div class="muted small" style="margin:-4px 2px 12px">ผู้ใช้เลือกกลุ่มในหน้าลงทะเบียน — ตั้งแยกแต่ละชั้นปีได้ ปีที่ไม่มีกลุ่มจะไม่ถาม · พิมพ์ <b>A-F</b> หรือ <b>A,B,C</b> เพื่อเพิ่มทีละหลายกลุ่ม</div>
+        ${['4', '5', '6'].map(y => {
+          const nUsers = st.users.filter(u => u.y === y).length;
+          return `<div class="card rotcard">
+            <div class="sec-h"><h3>ปี ${y}</h3><span class="muted small">${G[y].length} กลุ่ม · ผู้ใช้ ${nUsers} คน</span></div>
+            ${G[y].length ? `<div class="rchips">${G[y].map((g, i) => `<span class="rchip"><b>${esc(g)}</b><span class="muted small">${cnt(y, g)} คน</span><button type="button" data-del="${y}|${i}" aria-label="ลบกลุ่ม ${esc(g)}"><i class="fas fa-xmark"></i></button></span>`).join('')}</div>`
+              : '<div class="muted small" style="margin-bottom:10px">ยังไม่มีกลุ่ม — ไม่ถาม rotation ในหน้าลงทะเบียนของปีนี้</div>'}
+            <div class="row"><input data-in="${y}" placeholder="เช่น A หรือ A-F" autocomplete="off" autocapitalize="characters"><button type="button" class="btn sm" data-add="${y}" style="flex:0 0 auto"><i class="fas fa-plus"></i> เพิ่ม</button></div>
+            ${G[y].length ? `<button type="button" class="link" data-clear="${y}" style="margin-top:8px;color:var(--text-3)">ล้างทั้งหมดของปี ${y}</button>` : ''}
+          </div>`;
+        }).join('')}
+        <div style="height:70px"></div>`;
+      sync();
+    };
+    const bar = bottom('<button class="btn" id="saveRot" disabled>บันทึก</button>');
+    const btn = bar.querySelector('#saveRot');
+    const sync = () => { const dirty = JSON.stringify(G) !== saved; btn.disabled = !dirty; btn.textContent = dirty ? 'บันทึกกลุ่ม rotation' : 'บันทึกแล้ว'; };
+    const add = y => {
+      const inp = app.querySelector(`[data-in="${y}"]`);
+      const items = parse(inp.value).map(s => s.slice(0, 20));
+      if (!items.length) return inp.focus();
+      items.forEach(g => { if (G[y].indexOf(g) < 0) G[y].push(g); });
+      draw();
+      app.querySelector(`[data-in="${y}"]`).focus();
+    };
+    app.onclick = e => {
+      const tb = e.target.closest('[data-atab]'); if (tb) { if (!btn.disabled && !confirm('ยังไม่ได้บันทึก — ออกจากหน้านี้?')) return; return atabGo(tb.dataset.atab); }
+      const a = e.target.closest('[data-add]'); if (a) return add(a.dataset.add);
+      const dl = e.target.closest('[data-del]');
+      if (dl) {
+        const [y, i] = dl.dataset.del.split('|'), g = G[y][+i], n = cnt(y, g);
+        if (n && !confirm(`กลุ่ม ${g} (ปี ${y}) มีผู้ใช้เลือกอยู่ ${n} คน\nลบกลุ่มแล้ว คนเหล่านี้ต้องเลือกใหม่ตอนแก้ข้อมูล`)) return;
+        G[y].splice(+i, 1); return draw();
+      }
+      const cl = e.target.closest('[data-clear]');
+      if (cl) { if (!confirm(`ล้างกลุ่ม rotation ทั้งหมดของปี ${cl.dataset.clear}?`)) return; G[cl.dataset.clear] = []; return draw(); }
+    };
+    app.onkeydown = e => { const inp = e.target.closest && e.target.closest('[data-in]'); if (inp && e.key === 'Enter') { e.preventDefault(); add(inp.dataset.in); } };
+    btn.onclick = async () => {
+      busy(btn, true);
+      try {
+        const r = await api('adminSaveRotGroups', { groups: G });
+        st.rotGroups = r; S.me.rotGroups = r; saveCache();
+        toast('บันทึกกลุ่ม rotation แล้ว');
+        adminSettings();
+      } catch (err) { busy(btn, false); toast(err.message, true); }
+    };
+    draw();
   }
 
   async function adminUser(uid) {
@@ -914,7 +1213,7 @@
       <div class="card"><div class="uhead">
           <span class="uav lg">${initial(name)}</span>
           <span class="ubody"><b style="font-size:17px">${esc(name)}</b>
-            <span class="muted small">ปี ${esc(u.year || '—')} · รหัส ${esc(u.studentId || '—')} · LINE ${esc(u.displayName || '—')}</span>
+            <span class="muted small">ปี ${esc(u.year || '—')}${u.rotation ? ' · กลุ่ม ' + esc(u.rotation) : ''} · รหัส ${esc(u.studentId || '—')} · LINE ${esc(u.displayName || '—')}</span>
             <span class="muted small">สมัคร ${be(u.createdAt)}</span></span>
           <span class="badge ${d.smart.has ? 'ok' : 'gray'}">${d.smart.has ? 'มีบัญชี SMART' : 'ไม่มีบัญชี SMART'}</span></div></div>
       <section class="kpis three">
