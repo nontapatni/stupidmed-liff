@@ -237,95 +237,79 @@
     const first = esc((S.me.user.fullName || '').split(' ')[0]);
     const hr = new Date().getHours(), hello = hr < 12 ? 'สวัสดีตอนเช้า' : hr < 17 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น';
 
-    // ---- hero
-    let hero;
-    if (cur) {
-      const s = blockStats(cur), C2 = 2 * Math.PI * 40;
-      const fillLen = s.all ? C2 * s.filled / s.all : 0, ordLen = s.all ? C2 * s.ordered / s.all : 0;
-      const left = cur.rotEnd ? daysBetween(today, cur.rotEnd) : null;
-      const leftTxt = left == null ? '' : left > 0 ? `เหลืออีก ${left} วันลงกอง` : left === 0 ? 'ลงกองวันนี้' : 'ลงกองแล้ว';
-      hero = `<section class="hero">
-        <div class="hero-top"><span>${hello}, ${first}</span><span class="pill-w">ปี ${esc(S.me.user.year)}${S.me.user.rotation ? ' · ' + esc(S.me.user.rotation) : ''}</span></div>
-        <div class="hero-mid"><div class="hero-txt"><div class="eyebrow">บล็อกปัจจุบัน</div>
-          <div class="hero-title">${esc(cur.course)} ${esc(cur.courseName)}</div>
-          <div class="hero-sub">${range(cur.rotStart, cur.rotEnd)} · ${esc(optText(O.site, cur.site))}</div>
-          ${leftTxt ? `<div class="hero-chip${left != null && left < 0 ? ' past' : ''}"><i></i>${leftTxt}</div>` : ''}</div>
-          <div class="ring" role="img" aria-label="กรอกแล้ว ${s.filled} จาก ${s.all} เคส"><svg viewBox="0 0 96 96">
-            <circle cx="48" cy="48" r="40" class="r-track"/>
-            ${fillLen ? `<circle cx="48" cy="48" r="40" class="r-fill" stroke-dasharray="${fillLen.toFixed(1)} ${C2.toFixed(1)}"/>` : ''}
-            ${ordLen ? `<circle cx="48" cy="48" r="40" class="r-ord" stroke-dasharray="${ordLen.toFixed(1)} ${C2.toFixed(1)}" stroke-dashoffset="${(-fillLen).toFixed(1)}"/>` : ''}</svg>
-            <div><b>${s.filled}<small>/${s.all}</small></b><span>กรอกแล้ว</span></div></div></div>
-        <div class="hero-acts">
-          <button data-act="emr"><i class="fas fa-camera"></i>ส่งรูป EMR</button>
-          <button data-add="${cur.blockId}"><i class="fas fa-plus"></i>เพิ่มเคส</button>
-          <button class="solid" data-order="${cur.blockId}"${s.ready ? '' : ' disabled'}><i class="fas fa-paper-plane"></i>สั่งกรอก${s.ready ? ' ' + s.ready : ''}</button></div>
-      </section>`;
-    } else {
-      hero = `<section class="hero"><div class="hero-top"><span>${hello}, ${first}</span><span class="pill-w">ปี ${esc(S.me.user.year)}${S.me.user.rotation ? ' · ' + esc(S.me.user.rotation) : ''}</span></div>
-        <div class="hero-title" style="margin-top:6px">เริ่มจากสร้างบล็อก</div>
-        <div class="hero-sub">สร้างครั้งเดียวต่อ rotation แล้วส่งรูป EMR ในแชทหรือเพิ่มเคสได้เรื่อย ๆ — พิมพ์ "สร้างบล็อก" ในแชทก็ได้</div>
-        <div class="hero-acts one"><button class="solid" data-go="block"><i class="fas fa-sliders"></i>สร้างบล็อกแรก</button></div></section>`;
-    }
-
-    // ---- KPI + สถานะ (บล็อกปัจจุบัน)
-    const s = cur ? blockStats(cur) : null;
-    const kpi = (cls, ic, label, n, sub) => `<div class="kpi"><div class="kpi-h"><span class="kpi-ic ${cls}"><i class="fas fa-${ic}"></i></span>${label}</div><b class="${cls}">${n}</b><span>${sub}</span></div>`;
-    const kpis = s ? `<section class="kpis">
-      ${kpi('navy', 'notes-medical', 'เคสทั้งหมด', s.all, 'ในบล็อกนี้')}
-      ${kpi('blue', 'check', 'พร้อมสั่งกรอก', s.ready, 'ข้อมูลครบแล้ว')}
-      ${kpi('amber', 'clock', 'รอทีมงานกรอก', s.ordered, 'สั่งแล้ว')}
-      ${kpi('red', 'triangle-exclamation', 'ข้อมูลไม่ครบ', s.bad, 'ต้องเติมก่อนสั่ง')}</section>` : '';
-    const seg = (n, c) => n ? `<span style="flex:${n};background:var(--${c})"></span>` : '';
-    const leg = (c, t, n) => `<div><span class="dot" style="background:var(--${c})"></span><span>${t}</span><b>${n}</b></div>`;
-    const status = s && s.all ? `<section class="card"><div class="sec-h"><h3>สถานะเคสในบล็อก</h3><span class="muted small num">${s.all} เคส</span></div>
-      <div class="stack" role="img" aria-label="กรอกแล้ว ${s.filled} สั่งแล้ว ${s.ordered} พร้อมสั่ง ${s.ready} ไม่ครบ ${s.bad}">${seg(s.filled, 'green')}${seg(s.ordered, 'orange')}${seg(s.ready, 'blue')}${seg(s.bad, 'red')}</div>
-      <div class="legend">${leg('green', 'กรอกแล้ว', s.filled)}${leg('orange', 'สั่งแล้ว', s.ordered)}${leg('blue', 'พร้อมสั่ง', s.ready)}${leg('red', 'ไม่ครบ', s.bad)}</div></section>` : '';
+    // ---- v6 (Pai 1 ธ.ค.): หลายบล็อก = การ์ดทุกบล็อกที่ยังทำอยู่ + ส่วน admin บนหน้าแรก
+    const blockLive = b => { const x = blockStats(b); return x.all === 0 || x.filled < x.all || !(b.rotEnd && b.rotEnd < today); };
+    const live = blocks.filter(blockLive).sort((a, b) => (a === cur ? -1 : b === cur ? 1 : String(b.rotStart).localeCompare(String(a.rotStart))));
+    const ended = blocks.filter(b => !blockLive(b));
+    const head = `<section class="greet"><div><div class="greet-hi">${hello}</div><div class="greet-name">${first}</div></div>
+      <span class="greet-pill">ปี ${esc(S.me.user.year)}${S.me.user.rotation ? ' · กลุ่ม ' + esc(S.me.user.rotation) : ''}</span></section>`;
+    const bcard = b => {
+      const x = blockStats(b), left = b.rotEnd ? daysBetween(today, b.rotEnd) : null, soon = b.rotStart && b.rotStart > today;
+      const chip = soon ? `<span class="bc-chip">เริ่มอีก ${daysBetween(today, b.rotStart)} วัน</span>` : left == null ? '' : left > 0 ? `<span class="bc-chip${left <= 7 ? ' hot' : ''}">เหลือ ${left} วันลงกอง</span>` : left === 0 ? '<span class="bc-chip hot">ลงกองวันนี้</span>' : '<span class="bc-chip past">ลงกองแล้ว</span>';
+      const seg = (n, c) => n ? `<i style="flex:${n}" class="s-${c}"></i>` : '';
+      const st = (c, n, t) => `<div><span class="s-dot s-${c}"></span><b>${n}</b><span>${t}</span></div>`;
+      return `<article class="bcard${b === cur ? ' now' : ''}">
+        <button class="bc-top" data-list="${b.blockId}"><span class="bc-code">${esc(String(b.course).replace(/\d+$/, '')) || '—'}</span>
+          <span class="bc-t"><span class="bc-eye">${b === cur ? 'บล็อกปัจจุบัน · ' : ''}${esc(b.course)}</span><b>${esc(b.courseName || b.course)}</b>
+          <span class="bc-sub">${shortRange(b.rotStart, b.rotEnd)} · ${esc(optText(O.site, b.site))}</span></span>${chip}</button>
+        ${x.all ? `<div class="bc-bar" role="img" aria-label="กรอกแล้ว ${x.filled} จาก ${x.all}">${seg(x.filled, 'fill')}${seg(x.ordered, 'ord')}${seg(x.ready, 'ready')}${seg(x.bad, 'bad')}</div>
+        <div class="bc-stats">${st('fill', x.filled, 'กรอกแล้ว')}${st('ord', x.ordered, 'สั่งแล้ว')}${st('ready', x.ready, 'พร้อมสั่ง')}${st('bad', x.bad, 'ไม่ครบ')}</div>`
+        : '<div class="bc-empty">ยังไม่มีเคส — ส่งรูป EMR ในแชท หรือกดเพิ่มเคส</div>'}
+        <div class="bc-acts"><button class="btn sm ghost" data-add="${b.blockId}"><i class="fas fa-plus"></i>เพิ่มเคส</button>
+          <button class="btn sm ghost" data-list="${b.blockId}"><i class="fas fa-list-ul"></i>${x.all} เคส</button>
+          <button class="btn sm cta" data-order="${b.blockId}"${x.ready ? '' : ' disabled'}><i class="fas fa-paper-plane"></i>สั่งกรอก${x.ready ? ' ' + x.ready : ''}</button>
+          <button class="btn sm ghost icon" data-edit="${b.blockId}" aria-label="แก้บล็อก"><i class="fas fa-pen"></i></button></div>
+      </article>`;
+    };
+    const quick = `<section class="quick"><button data-act="emr"><span><i class="fas fa-camera"></i></span>ส่งรูป EMR</button><button data-add="${cur ? cur.blockId : ''}"${cur ? '' : ' data-go="block"'}><span><i class="fas fa-plus"></i></span>เพิ่มเคส</button>
+      <button data-go="cases"><span><i class="fas fa-list-ul"></i></span>เคสทั้งหมด</button><button data-go="block"><span><i class="fas fa-layer-group"></i></span>บล็อกใหม่</button></section>`;
+    const emptyB = `<section class="card empty-b"><div class="eb-ic"><i class="fas fa-layer-group"></i></div><b>เริ่มจากสร้างบล็อก</b>
+      <p>สร้างครั้งเดียวต่อ rotation แล้วส่งรูป EMR ในแชทหรือเพิ่มเคสได้เรื่อย ๆ — พิมพ์ "สร้างบล็อก" ในแชทก็ได้</p><button class="btn" data-go="block"><i class="fas fa-plus"></i>สร้างบล็อกแรก</button></section>`;
 
     // ---- ต้องทำ (ทุกบล็อกที่ยังใช้งาน)
     const todo = [];
     const badAll = d.cases.filter(c => c.status === 'open' && c.missing.length && blocks.some(b => b.blockId === c.blockId));
     const noHn = badAll.filter(c => !c.hn);
-    if (noHn.length) todo.push({ cls: 'red', t: `${noHn.length} เคสยังไม่มี HN`, sub: 'พิมพ์ HN ในแชท หรือแตะเพื่อแก้', tag: 'ด่วน', attr: noHn.length === 1 ? `data-case="${noHn[0].caseId}"` : `data-list="${noHn[0].blockId}"` });
+    if (noHn.length) todo.push({ cls: 'red', ic: 'id-card', t: `${noHn.length} เคสยังไม่มี HN`, sub: 'พิมพ์ HN ในแชท หรือแตะเพื่อแก้', attr: noHn.length === 1 ? `data-case="${noHn[0].caseId}"` : `data-list="${noHn[0].blockId}"` });
     const otherBad = badAll.filter(c => c.hn);
-    if (otherBad.length) todo.push({ cls: 'amber', t: `${otherBad.length} เคสข้อมูลไม่ครบ`, sub: 'ขาด ' + [...new Set(otherBad.flatMap(c => c.missing))].slice(0, 3).join(', '), tag: 'แก้', attr: otherBad.length === 1 ? `data-case="${otherBad[0].caseId}"` : `data-list="${otherBad[0].blockId}"` });
-    if (!S.me.user.rotation && ((S.me.rotGroups || {})[S.me.user.year] || []).length) todo.push({ cls: 'amber', t: 'เลือกกลุ่ม rotation', sub: 'ปี ' + esc(S.me.user.year) + ' มีหลายกลุ่ม เลือกให้ตรงตาราง', tag: 'ตั้งค่า', attr: 'data-go="register"' });
-    if (S.me.smart && !S.me.smart.has) todo.push({ cls: 'amber', t: 'ใส่บัญชี SMART', sub: 'ครั้งเดียว ใช้ทุกครั้งที่สั่งกรอก', tag: 'ตั้งค่า', attr: 'data-go="register"' });
-    d.orders.filter(o => o.status === 'pending_slip').forEach(o => todo.push({ cls: 'amber', t: `ชำระเงินงาน ${esc(o.orderId)}`, sub: `${o.caseCount} เคส${Number(o.amount) ? ' · ' + o.amount + ' บาท' : ''} · ส่งสลิปในแชทได้เลย`, tag: 'รอสลิป', attr: `data-pay="${esc(o.orderId)}"` }));
-    blocks.forEach(b => { const r = blockStats(b).ready; if (r) todo.push({ cls: 'blue', t: `${r} เคสพร้อมสั่งกรอก`, sub: `${esc(b.course)} · ส่งให้ทีมงานกรอก SMART`, tag: 'แนะนำ', attr: `data-order="${b.blockId}"` }); });
-    const todoHtml = todo.length ? `<section class="card flush"><div class="sec-h pad"><h3>ต้องทำ <span class="count">${todo.length}</span></h3></div>
-      ${todo.map(x => `<button class="todo ${x.cls}" ${x.attr}><span class="todo-t"><b>${x.t}</b><span>${x.sub}</span></span><span class="todo-tag">${x.tag}</span><i class="fas fa-chevron-right chev"></i></button>`).join('')}</section>` : '';
+    if (otherBad.length) todo.push({ cls: 'amber', ic: 'pen-to-square', t: `${otherBad.length} เคสข้อมูลไม่ครบ`, sub: 'ขาด ' + [...new Set(otherBad.flatMap(c => c.missing))].slice(0, 3).join(', '), attr: otherBad.length === 1 ? `data-case="${otherBad[0].caseId}"` : `data-list="${otherBad[0].blockId}"` });
+    if (!S.me.user.rotation && ((S.me.rotGroups || {})[S.me.user.year] || []).length) todo.push({ cls: 'amber', ic: 'users', t: 'เลือกกลุ่ม rotation', sub: 'ปี ' + esc(S.me.user.year) + ' มีหลายกลุ่ม เลือกให้ตรงตาราง', attr: 'data-go="register"' });
+    if (S.me.smart && !S.me.smart.has) todo.push({ cls: 'amber', ic: 'key', t: 'ใส่บัญชี SMART', sub: 'ครั้งเดียว ใช้ทุกครั้งที่สั่งกรอก', attr: 'data-go="register"' });
+    d.orders.filter(o => o.status === 'pending_slip').forEach(o => todo.push({ cls: 'amber', ic: 'receipt', t: `ชำระเงินงาน ${esc(o.orderId)}`, sub: `${o.caseCount} เคส${Number(o.amount) ? ' · ' + o.amount + ' บาท' : ''} · ส่งสลิปในแชทได้เลย`, attr: `data-pay="${esc(o.orderId)}"` }));
+    const todoHtml = todo.length ? `<div class="sec-h outside"><h3>ต้องทำ <span class="count">${todo.length}</span></h3></div><section class="card flush">
+      ${todo.map(x => `<button class="todo2 ${x.cls}" ${x.attr}><span class="t2-ic"><i class="fas fa-${x.ic}"></i></span><span class="todo-t"><b>${x.t}</b><span>${x.sub}</span></span><i class="fas fa-chevron-right chev"></i></button>`).join('')}</section>` : '';
 
     // ---- งานสั่งกรอกล่าสุด
-    const orders = d.orders.filter(o => o.status !== 'cancelled');
+    const orders = d.orders.filter(o => o.status !== 'cancelled' && o.status !== 'merged');
     const lo = orders[0];
     const step = lo ? ORDER_STEP[lo.status] || 1 : 0;
     const stepHtml = (i, t) => `<div class="${i < step || step === 4 ? 'done' : i === step ? 'now' : ''}"><span>${i < step || step === 4 ? '<i class="fas fa-check"></i>' : i}</span>${t}</div>`;
-    const orderHtml = lo ? `<section class="card"><div class="sec-h"><h3>งานสั่งกรอกล่าสุด</h3></div>
+    const orderHtml = lo ? `<div class="sec-h outside"><h3>งานสั่งกรอก</h3></div><section class="card">
       <button class="order-row" data-pay="${esc(lo.orderId)}"><div><b class="mono">${esc(lo.orderId)}</b><div class="muted small">${esc((blockById(lo.blockId) || {}).course || '')} · ${lo.caseCount} เคส${Number(lo.amount) ? ' · ' + lo.amount + ' บาท' : ''}</div></div>
         <span class="badge ${STATUS_BADGE[lo.status] || ''}">${esc(lo.statusText)}</span></button>
       ${lo.note ? `<div class="miss">${esc(lo.note)}</div>` : ''}
       <div class="stepper">${stepHtml(1, 'สั่งแล้ว')}${stepHtml(2, 'ชำระแล้ว')}${stepHtml(3, 'กำลังกรอก')}${stepHtml(4, 'เสร็จ')}</div>
       ${orders.length > 1 ? `<details><summary>งานก่อนหน้า (${orders.length - 1})</summary>${orders.slice(1, 6).map(o => `<button class="order-row sm" data-pay="${esc(o.orderId)}"><div><b class="mono">${esc(o.orderId)}</b> <span class="muted small">${esc((blockById(o.blockId) || {}).course || '')} · ${o.caseCount} เคส</span></div><span class="badge ${STATUS_BADGE[o.status] || ''}">${esc(o.statusText)}</span></button>`).join('')}</details>` : ''}</section>` : '';
 
-    // ---- บล็อก
-    const PAL = ['#d2f0e7', '#ffe0cf', '#fcefc7', '#bfeadd', '#e2e8e6', '#9fe3d1', '#ffc4a8', '#d8efe9'];
-    const pal = str => PAL[[...String(str)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % PAL.length];
+    // ---- บล็อกที่จบแล้ว (กรอกครบ + ลงกองแล้ว) / เก็บแล้ว
     const brow = b => {
-      const x = blockStats(b), pct = x.all ? Math.round(x.filled / x.all * 100) : 0;
-      const tag = b.archived === '1' ? '<span class="tag gray">เก็บแล้ว</span>' : b === cur ? '<span class="tag ok">ปัจจุบัน</span>' : (b.rotEnd && b.rotEnd < today ? '<span class="tag gray">จบแล้ว</span>' : '');
-      return `<div class="brow"><button class="brow-main" data-list="${b.blockId}"><span class="brow-ic" style="background:${pal(b.course)}">${esc(String(b.course).slice(0, 2))}</span>
-        <span class="brow-t"><b>${esc(b.course)} ${esc(b.courseName)}</b><span class="muted small">${range(b.rotStart, b.rotEnd)}</span>
-        <span class="brow-bar"><span class="progress"><i style="width:${pct}%"></i></span><span class="num small muted">${x.filled}/${x.all}</span></span></span>${tag}</button>
-        <button class="btn sm ghost" data-edit="${b.blockId}" aria-label="แก้บล็อก"><i class="fas fa-pen"></i></button></div>`;
+      const x = blockStats(b);
+      return `<div class="brow"><button class="brow-main" data-list="${b.blockId}"><span class="brow-ic">${esc(String(b.course).replace(/\d+$/, ''))}</span>
+        <span class="brow-t"><b>${esc(b.course)} ${esc(b.courseName)}</b><span class="muted small">${shortRange(b.rotStart, b.rotEnd)} · กรอกแล้ว ${x.filled}/${x.all}</span></span>
+        ${b.archived === '1' ? '<span class="tag gray">เก็บแล้ว</span>' : '<span class="tag ok"><i class="fas fa-check"></i> ครบ</span>'}</button>
+        <button class="btn sm ghost icon" data-edit="${b.blockId}" aria-label="แก้บล็อก"><i class="fas fa-pen"></i></button></div>`;
     };
+    const past = ended.concat(archived);
 
-    app.innerHTML = `
-      ${S.me.isAdmin ? `<button class="card tap admin-link" data-go="admin"><div class="card-head"><div class="ic"><i class="fas fa-user-shield"></i></div><div style="flex:1;text-align:left"><div class="card-title" style="color:var(--purple)">หน้า Admin</div><div class="muted small">ตรวจสลิป · รับงาน · ภาพรวมรายได้</div></div><i class="fas fa-chevron-right chev"></i></div></button>` : ''}
-      ${hero}${kpis}${todoHtml}${status}${orderHtml}
-      <div class="sec-h outside"><h3>บล็อก / rotation</h3><button class="link" data-go="block"><i class="fas fa-plus"></i> บล็อกใหม่</button></div>
-      ${blocks.length ? `<section class="card flush">${blocks.map(brow).join('')}</section>` : ''}
-      ${archived.length ? `<details><summary>บล็อกที่เก็บแล้ว (${archived.length})</summary><section class="card flush" style="margin-top:10px">${archived.map(brow).join('')}</section></details>` : ''}
-      <p class="foot"><i class="fas fa-user"></i> ${esc(S.me.user.fullName)} · ปี ${esc(S.me.user.year)} · <a href="#" data-go="register">แก้ข้อมูล</a></p>`;
+    app.innerHTML = `${head}
+      ${S.me.isAdmin ? '<section class="apanel" id="apanel"><div class="ap-h"><span><i class="fas fa-shield-halved"></i> Admin</span><button data-go="admin">เปิดหน้า Admin <i class="fas fa-arrow-right"></i></button></div><div class="ap-grid sk">' + '<div></div>'.repeat(4) + '</div></section>' : ''}
+      ${quick}${todoHtml}
+      <div class="sec-h outside"><h3>บล็อกที่กำลังทำ${live.length > 1 ? ` <span class="count gray">${live.length}</span>` : ''}</h3><button class="link" data-go="block"><i class="fas fa-plus"></i> บล็อกใหม่</button></div>
+      ${live.length ? live.map(bcard).join('') : emptyB}
+      ${orderHtml}
+      ${past.length ? `<details class="past"><summary>บล็อกที่จบ / เก็บแล้ว (${past.length})</summary><section class="card flush" style="margin-top:10px">${past.map(brow).join('')}</section></details>` : ''}
+      <p class="foot">${esc(S.me.user.fullName)} · ปี ${esc(S.me.user.year)} · <a href="#" data-go="register">แก้ข้อมูล</a></p>`;
+    if (S.me.isAdmin) homeAdmin();
     app.onclick = e => {
       const t = e.target.closest('[data-go],[data-edit],[data-list],[data-add],[data-order],[data-pay],[data-case],[data-act]');
       if (!t || t.disabled) return;
@@ -341,6 +325,29 @@
     };
     tabbar('home');
   };
+
+  /** ส่วน admin บนหน้าแรก — ใช้แคชคิวงานของหน้า Admin (AC['L:active']) แล้วดึงใหม่เบื้องหลัง */
+  function homeAdmin() {
+    const seq = viewSeq;
+    const draw = list => {
+      const el = $('#apanel');
+      if (!el || seq !== viewSeq) return;
+      const n = st => list.filter(o => o.status === st).length;
+      const q = list.filter(o => o.status !== 'pending_slip').reduce((s, o) => s + (Number(o.caseCount) || 0), 0);
+      const tile = (cls, ic, v, t, f) => `<button class="ap-t ${cls}${v ? '' : ' zero'}" data-af="${f}"><i class="fas fa-${ic}"></i><b>${v}</b><span>${t}</span></button>`;
+      const urgent = list.filter(o => o.status === 'slip_review').concat(list.filter(o => o.status === 'paid' && !o.assignee)).slice(0, 3);
+      el.innerHTML = `<div class="ap-h"><span><i class="fas fa-shield-halved"></i> Admin · ${q} เคสในคิว</span><button data-go="admin">เปิดหน้า Admin <i class="fas fa-arrow-right"></i></button></div>
+        <div class="ap-grid">${tile('red', 'receipt', n('slip_review'), 'สลิปรอตรวจ', 'slip_review')}${tile('blue', 'hand', n('paid'), 'รอรับงาน', 'paid')}${tile('amber', 'keyboard', n('in_progress'), 'กำลังกรอก', 'in_progress')}${tile('gray', 'hourglass-half', n('pending_slip'), 'รอโอน', 'pending_slip')}</div>
+        ${urgent.length ? `<div class="ap-list">${urgent.map(o => `<button data-ao="${esc(o.orderId)}"><span class="ap-dot ${o.status === 'slip_review' ? 'red' : 'blue'}"></span><span class="ap-l"><b>${o.status === 'slip_review' ? 'ตรวจสลิป' : 'รับงาน'} · ${esc(o.userName)}</b><span>${esc(o.course)} · ${o.caseCount} เคส${Number(o.amount) ? ' · ' + Number(o.amount).toLocaleString() + ' บาท' : ''}</span></span><i class="fas fa-chevron-right"></i></button>`).join('')}</div>` : '<div class="ap-ok"><i class="fas fa-mug-hot"></i> ไม่มีงานด่วน</div>'}`;
+      el.onclick = e => {
+        const a = e.target.closest('[data-ao],[data-af],[data-go]'); if (!a) return;
+        e.stopPropagation();
+        if (a.dataset.ao) go('admin', { o: a.dataset.ao }); else if (a.dataset.af) go('admin', { f: a.dataset.af }); else go('admin');
+      };
+    };
+    if (AC['L:active']) draw(AC['L:active']);
+    api('adminOrders', { status: 'active' }).then(l => { AC['L:active'] = l; draw(l); }).catch(() => { const el = $('#apanel .ap-grid'); if (el) el.outerHTML = '<div class="ap-ok">โหลดคิวงานไม่สำเร็จ — เปิดหน้า Admin</div>'; });
+  }
 
   // ------------------------------------------------------------ ลงทะเบียน
   PAGES.register = async function (p) {
