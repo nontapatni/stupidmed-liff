@@ -338,7 +338,7 @@
       const urgent = list.filter(o => o.status === 'slip_review').concat(list.filter(o => o.status === 'paid' && !o.assignee)).slice(0, 3);
       el.innerHTML = `<div class="ap-h"><span><i class="fas fa-shield-halved"></i> Admin · ${q} เคสในคิว</span><button data-go="admin">เปิดหน้า Admin <i class="fas fa-arrow-right"></i></button></div>
         <div class="ap-grid">${tile('red', 'receipt', n('slip_review'), 'สลิปรอตรวจ', 'slip_review')}${tile('blue', 'hand', n('paid'), 'รอรับงาน', 'paid')}${tile('amber', 'keyboard', n('in_progress'), 'กำลังกรอก', 'in_progress')}${tile('gray', 'hourglass-half', n('pending_slip'), 'รอโอน', 'pending_slip')}</div>
-        ${urgent.length ? `<div class="ap-list">${urgent.map(o => `<button data-ao="${esc(o.orderId)}"><span class="ap-dot ${o.status === 'slip_review' ? 'red' : 'blue'}"></span><span class="ap-l"><b>${o.status === 'slip_review' ? 'ตรวจสลิป' : 'เริ่มกรอก'} · ${esc(o.userName)}</b><span>${esc(o.course)} · ${o.caseCount} เคส${Number(o.amount) ? ' · ' + Number(o.amount).toLocaleString() + ' บาท' : ''}</span></span><i class="fas fa-chevron-right"></i></button>`).join('')}</div>` : '<div class="ap-ok"><i class="fas fa-mug-hot"></i> ไม่มีงานด่วน</div>'}`;
+        ${urgent.length ? `<div class="ap-list">${urgent.map(o => `<button data-ao="${esc(o.orderId)}"><span class="ap-dot ${o.status === 'slip_review' ? 'red' : 'blue'}"></span><span class="ap-l"><b>${o.status === 'slip_review' ? 'ตรวจสลิป' : 'เริ่มกรอก'} · ${withLine(o.userName, o.lineName)}</b><span>${esc(o.course)} · ${o.caseCount} เคส${Number(o.amount) ? ' · ' + Number(o.amount).toLocaleString() + ' บาท' : ''}</span></span><i class="fas fa-chevron-right"></i></button>`).join('')}</div>` : '<div class="ap-ok"><i class="fas fa-mug-hot"></i> ไม่มีงานด่วน</div>'}`;
       el.onclick = e => {
         const a = e.target.closest('[data-ao],[data-af],[data-go]'); if (!a) return;
         e.stopPropagation();
@@ -881,7 +881,7 @@
     const n = st => act ? act.filter(o => o.status === st).length : '—';
     const kpi = (cls, ic, label, v, sub) => `<div class="kpi"><div class="kpi-h"><span class="kpi-ic ${cls}"><i class="fas fa-${ic}"></i></span>${label}</div><b class="${cls}">${v}</b><span>${sub}</span></div>`;
     const todo = act ? [
-      ...act.filter(o => o.status === 'slip_review').map(o => ({ cls: 'red', t: `ตรวจสลิป ${esc(o.orderId)}`, sub: `${esc(o.userName)} · ${Number(o.amount) || 0} บาท`, tag: 'สลิป', o: o.orderId })),
+      ...act.filter(o => o.status === 'slip_review').map(o => ({ cls: 'red', t: `ตรวจสลิป ${esc(o.orderId)}`, sub: `${withLine(o.userName, o.lineName)} · ${Number(o.amount) || 0} บาท`, tag: 'สลิป', o: o.orderId })),
       ...act.filter(o => o.status === 'paid' && !o.assignee).map(o => ({ cls: 'amber', t: `รับงาน ${esc(o.orderId)}`, sub: `${esc(o.course)} · ${o.caseCount} เคส · ยังไม่มีคนรับ`, tag: 'รอรับ', o: o.orderId })),
     ] : [];
     const actBtn = o => o.status === 'slip_review' ? '<span class="tag purple">ตรวจสลิป</span>' : o.status === 'paid' ? '<span class="tag blue">รับงาน</span>' : o.status === 'in_progress' ? '<span class="tag ok">CSV</span>' : '<span class="tag gray">ดู</span>';
@@ -901,7 +901,7 @@
       ${list.length ? `<div class="card flush"><table class="otable"><thead><tr><th>งาน</th><th>ผู้ใช้</th><th>วิชา</th><th>เคส</th><th>ยอด</th><th>สถานะ</th><th></th></tr></thead><tbody>
         ${list.map(o => `<tr class="${o.status === 'slip_review' ? 'hl' : ''}" data-o="${esc(o.orderId)}" tabindex="0">
           <td data-l="งาน"><b class="mono">${esc(o.orderId)}</b></td>
-          <td data-l="ผู้ใช้"><b>${esc(o.userName)}</b> <span class="muted small">ปี ${esc(o.year)}${o.rotation ? ' · ' + esc(o.rotation) : ''}</span>${o.assignee ? `<div class="muted small"><i class="fas fa-user-check"></i> ${esc(o.assignee)}</div>` : ''}</td>
+          <td data-l="ผู้ใช้"><b>${esc(o.userName)}</b>${lineTag(o.lineName, o.userName)} <span class="muted small">ปี ${esc(o.year)}${o.rotation ? ' · ' + esc(o.rotation) : ''}</span>${o.assignee ? `<div class="muted small"><i class="fas fa-user-check"></i> ${esc(o.assignee)}</div>` : ''}</td>
           <td data-l="วิชา">${esc(o.course)} <span class="muted small">${esc(o.courseName)}</span></td>
           <td data-l="เคส" class="num">${o.caseCount}</td><td data-l="ยอด" class="num">${o.waived === '1' ? 'ฟรี' : (Number(o.amount) || 0) + ' บาท'}</td>
           <td data-l="สถานะ"><span class="badge ${STATUS_BADGE[o.status] || ''}">${esc(o.statusText)}</span></td>
@@ -924,6 +924,9 @@
   const atabGo = k => go('admin', k === 'orders' ? {} : { t: k }, true);
 
   const initial = n => esc(String(n || '?').trim().charAt(0).toUpperCase());
+  // ชื่อ LINE ต่อท้ายชื่อจริง (ไม่ซ้ำถ้าเหมือนกัน) — Pai 5 ธ.ค.
+  const lineTag = (ln, real) => ln && ln !== real ? ` <span class="muted small"><i class="fab fa-line"></i> ${esc(ln)}</span>` : '';
+  const withLine = (real, ln) => esc(real) + (ln && ln !== real ? ' (' + esc(ln) + ')' : '');
   const ptShort = c => c.ptType === 'ผู้ป่วยนอก' ? 'OPD' : c.ptType === 'ผู้ป่วยใน' ? 'IPD' : 'ไม่ระบุ';
   const ptCls = c => c.ptType === 'ผู้ป่วยนอก' ? 'opd' : c.ptType === 'ผู้ป่วยใน' ? 'ipd' : 'gray';   // IPD ชมพู / OPD ฟ้า (Pai 1 ธ.ค.)
 
@@ -941,7 +944,7 @@
           <button class="urow-btn" data-u="${esc(u.userId)}">
             <span class="uav">${initial(u.name)}</span>
             <span class="ubody">
-              <span class="uname"><b>${esc(u.name)}</b>${u.live ? `<span class="tag purple">งานค้าง ${u.live}</span>` : ''}</span>
+              <span class="uname"><b>${esc(u.name)}</b>${lineTag(u.displayName, u.name)}${u.live ? `<span class="tag purple">งานค้าง ${u.live}</span>` : ''}</span>
               <span class="muted small">ปี ${esc(u.year || '—')}${u.rotation ? ' · กลุ่ม ' + esc(u.rotation) : ''} · รหัส ${esc(u.studentId || '—')}</span>
               <span class="ustats">${stat('layer-group', u.blocks, 'บล็อก')}${stat('notes-medical', u.cases, 'เคส')}${stat('receipt', u.orders, 'งาน')}</span>
             </span>
@@ -1679,7 +1682,7 @@
     app.innerHTML = `
       <section class="od-hero${st === 'cancelled' ? ' off' : ''}">
         <div class="od-top"><span class="mono">${esc(o.orderId)}</span><span class="od-st">${esc(st === 'paid' ? 'ชำระแล้ว รอเริ่มกรอก' : o.statusText)}</span></div>
-        <div class="od-user"><span class="uav lg">${initial(name)}</span><div><b>${esc(name)}</b><span>ปี ${esc(u.year || '—')} · รหัส ${esc(u.studentId || '—')}</span></div></div>
+        <div class="od-user"><span class="uav lg">${initial(name)}</span><div><b>${esc(name)}</b>${u.displayName && u.displayName !== name ? `<span><i class="fab fa-line"></i> ${esc(u.displayName)}</span>` : ''}<span>ปี ${esc(u.year || '—')} · รหัส ${esc(u.studentId || '—')}</span></div></div>
         <div class="od-course"><b>${esc(b.course || '')}</b> ${esc(b.courseName || '')}</div>
         <div class="od-nums">
           <div><b>${o.caseCount}</b><span>เคส</span></div>
@@ -1698,7 +1701,7 @@
         ${st === 'slip_review' ? `<div class="od-act-h">ตรวจสลิปแล้วเลือก</div><div class="btns two">${btn('approve', '', '<i class="fas fa-circle-check"></i> สลิปถูกต้อง')}${btn('reject', 'danger', '<i class="fas fa-xmark"></i> ไม่ผ่าน')}</div>` : ''}
         ${st === 'pending_slip' ? `<div class="od-act-h">รอผู้ใช้โอนเงิน</div><div class="btns two">${btn('approve', 'ghost', 'อนุมัติโดยไม่มีสลิป')}${btn('waiveApprove', 'ghost', '<i class="fas fa-gift"></i> อนุมัติฟรี ไม่คิดเงิน')}</div>` : ''}
         ${st === 'slip_review' ? `<div class="btns">${btn('waiveApprove', 'ghost', '<i class="fas fa-gift"></i> อนุมัติฟรี ไม่คิดเงิน (ไม่ใช้สลิปนี้)')}</div>` : ''}
-        ${st === 'paid' ? `<div class="od-act-h" id="actH"><i class="fas fa-hourglass-half"></i> รอเริ่มกรอก — กดดาวน์โหลด/คัดลอก CSV หรือแสดงบัญชี SMART = รับงานให้อัตโนมัติ</div>` : ''}
+        ${st === 'paid' ? `<div class="od-act-h" id="actH"><i class="fas fa-hourglass-half"></i> รอเริ่มกรอก — กดรับงาน หรือดาวน์โหลด/คัดลอก CSV / แสดงบัญชี SMART (รับงานให้อัตโนมัติ)</div><button class="btn block big-btn" id="claim"><i class="fas fa-hand"></i> รับงานนี้</button>` : ''}
         ${st === 'in_progress' ? `<div class="od-act-h"><i class="fas fa-user-check"></i> ${esc(o.assignee || '—')} กำลังกรอก</div>` : ''}
         ${st === 'paid' || st === 'in_progress' ? `<div class="btns two">${btn('done', 'green', '<i class="fas fa-check-double"></i> กรอกเสร็จแล้ว')}${st === 'in_progress' ? btn('release', 'ghost', '<i class="fas fa-rotate-left"></i> ปล่อยงาน') : ''}</div>` : ''}
       </div>` : ''}
@@ -1763,8 +1766,10 @@
         Object.keys(AC).forEach(k => delete AC[k]);
         const h = $('#actH'); if (h) h.innerHTML = `<i class="fas fa-user-check"></i> ${esc(S.me.lineName || 'คุณ')} กำลังกรอก`;
         const t = $('.od-st'); if (t) t.textContent = ST_TH.in_progress;
+        const cb = $('#claim'); if (cb) cb.remove();
       }
     };
+    act('claim', async () => { await api('adminClaim', { orderId }); toast('รับงานแล้ว — เคสที่ผู้ใช้สั่งเพิ่มจะเป็นงานใหม่'); reload(); });
     act('release', async () => { if (!confirm(`ปล่อยงาน ${o.orderId} กลับไปรอเริ่มกรอก?\n(ใช้เมื่อยังไม่ได้เริ่มกรอกจริง — ผู้ใช้สั่งเคสเพิ่มจะรวมเข้างานนี้ได้อีก)`)) throw new Error('ยกเลิก'); await api('adminRelease', { orderId }); reload(); });
     act('done', async () => { const note = prompt('ปิดงาน — หมายเหตุถึงผู้ใช้ (เว้นว่างได้)', ''); if (note == null) throw new Error('ยกเลิก'); await api('adminDone', { orderId, note, seen }); toast('ปิดงานแล้ว'); reload(); });
     act('delBlock', async () => {
