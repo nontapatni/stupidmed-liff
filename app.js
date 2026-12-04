@@ -338,7 +338,7 @@
       const urgent = list.filter(o => o.status === 'slip_review').concat(list.filter(o => o.status === 'paid' && !o.assignee)).slice(0, 3);
       el.innerHTML = `<div class="ap-h"><span><i class="fas fa-shield-halved"></i> Admin · ${q} เคสในคิว</span><button data-go="admin">เปิดหน้า Admin <i class="fas fa-arrow-right"></i></button></div>
         <div class="ap-grid">${tile('red', 'receipt', n('slip_review'), 'สลิปรอตรวจ', 'slip_review')}${tile('blue', 'hand', n('paid'), 'รอรับงาน', 'paid')}${tile('amber', 'keyboard', n('in_progress'), 'กำลังกรอก', 'in_progress')}${tile('gray', 'hourglass-half', n('pending_slip'), 'รอโอน', 'pending_slip')}</div>
-        ${urgent.length ? `<div class="ap-list">${urgent.map(o => `<button data-ao="${esc(o.orderId)}"><span class="ap-dot ${o.status === 'slip_review' ? 'red' : 'blue'}"></span><span class="ap-l"><b>${o.status === 'slip_review' ? 'ตรวจสลิป' : 'รับงาน'} · ${esc(o.userName)}</b><span>${esc(o.course)} · ${o.caseCount} เคส${Number(o.amount) ? ' · ' + Number(o.amount).toLocaleString() + ' บาท' : ''}</span></span><i class="fas fa-chevron-right"></i></button>`).join('')}</div>` : '<div class="ap-ok"><i class="fas fa-mug-hot"></i> ไม่มีงานด่วน</div>'}`;
+        ${urgent.length ? `<div class="ap-list">${urgent.map(o => `<button data-ao="${esc(o.orderId)}"><span class="ap-dot ${o.status === 'slip_review' ? 'red' : 'blue'}"></span><span class="ap-l"><b>${o.status === 'slip_review' ? 'ตรวจสลิป' : 'เริ่มกรอก'} · ${esc(o.userName)}</b><span>${esc(o.course)} · ${o.caseCount} เคส${Number(o.amount) ? ' · ' + Number(o.amount).toLocaleString() + ' บาท' : ''}</span></span><i class="fas fa-chevron-right"></i></button>`).join('')}</div>` : '<div class="ap-ok"><i class="fas fa-mug-hot"></i> ไม่มีงานด่วน</div>'}`;
       el.onclick = e => {
         const a = e.target.closest('[data-ao],[data-af],[data-go]'); if (!a) return;
         e.stopPropagation();
@@ -820,13 +820,8 @@
     if (!o) throw new Error('ไม่พบงาน');
     const b = blockById(o.blockId) || {};
     const pay = S.me.pay, amt = Number(o.amount);
-    let qr = '';
-    if (pay.promptpayId && o.status === 'pending_slip') {
-      await Promise.all([lib('vendor/qrcode.js'), lib('promptpay.js')]);
-      const q = qrcode(0, 'M'); q.addData(PromptPay.payload(pay.promptpayId, amt)); q.make();
-      qr = `<div class="pp"><div class="pp-head">PromptPay</div><div class="qr">${q.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
-        <div class="pp-foot"><b>${esc(pay.promptpayName)}</b><div class="muted small mono">${esc(pay.promptpayId)}</div></div></div>`;
-    }
+    // QR รูปเดียวกับที่ส่งในแชท LINE (qr-pay.png) — กดค้างบันทึกรูปไปสแกนในแอปธนาคารได้
+    const qr = o.status === 'pending_slip' ? `<div class="qr-img"><img src="qr-pay.png?v=1" alt="QR ชำระเงิน StupidMED" loading="eager"></div>` : '';
     app.onclick = null;
     app.innerHTML = `<div class="card"><div class="between"><div><b class="mono" style="color:var(--navy);font-size:14px">${esc(o.orderId)}</b><div class="muted">${esc(b.course || '')} ${esc(b.courseName || '')} · ${o.caseCount} เคส</div></div>
       <span class="badge ${STATUS_BADGE[o.status] || ''}">${esc(o.statusText)}</span></div>
@@ -836,7 +831,7 @@
           <div style="text-align:center">${amt ? `<div class="muted">ยอดชำระ</div><div class="big">${amt.toLocaleString()} บาท</div>` : '<div class="muted">โอนตามยอดที่ตกลงกับทีมงาน</div>'}</div>
           ${qr || '<div class="box warnbox"><i class="fas fa-circle-exclamation"></i><div>ยังไม่ได้ตั้งค่าบัญชีรับเงิน ติดต่อทีมงาน</div></div>'}
           ${pay.note ? `<div class="box infobox"><i class="fas fa-circle-info"></i><div>${esc(pay.note)}</div></div>` : ''}
-          <div class="box infobox"><i class="fas fa-receipt"></i><div><b>ขั้นต่อไป</b><ol class="steps"><li>แคปหน้าจอ QR นี้</li><li>โอนผ่านแอปธนาคาร</li><li><b>ส่งรูปสลิปในแชท LINE นี้</b> ระบบผูกสลิปกับงานให้เอง</li></ol></div></div>
+          <div class="box infobox"><i class="fas fa-receipt"></i><div><b>ขั้นต่อไป</b><ol class="steps"><li>กดค้างที่รูป QR เพื่อบันทึก (หรือแคปหน้าจอ)</li><li>สแกนในแอปธนาคาร / TrueMoney แล้วโอนตามยอดด้านบน</li><li><b>ส่งรูปสลิปในแชท LINE นี้</b> ระบบผูกสลิปกับงานให้เอง</li></ol></div></div>
         </div>` : ''}
       ${o.status === 'slip_review' ? '<div class="box infobox"><i class="fas fa-hourglass-half"></i><div>ได้รับสลิปแล้ว รอทีมงานตรวจ จะแจ้งในแชทครับ</div></div>' : ''}
       ${o.status === 'paid' || o.status === 'in_progress' ? '<div class="box okbox"><i class="fas fa-circle-check"></i><div>ชำระเงินแล้ว งานอยู่ในคิวกรอก</div></div>' : ''}
@@ -857,7 +852,7 @@
   }
 
   // ------------------------------------------------------------ Admin
-  const ADMIN_FILTERS = [['active', 'งานค้าง'], ['slip_review', 'รอตรวจสลิป'], ['paid', 'รอกรอก'], ['in_progress', 'กำลังกรอก'], ['done', 'เสร็จแล้ว'], ['', 'ทั้งหมด']];
+  const ADMIN_FILTERS = [['active', 'งานค้าง'], ['slip_review', 'รอตรวจสลิป'], ['paid', 'รอเริ่มกรอก'], ['in_progress', 'กำลังกรอก'], ['done', 'เสร็จแล้ว'], ['', 'ทั้งหมด']];
   PAGES.admin = async function (p) {
     if (p.o) return adminOrder(p.o);
     if (p.u && p.ec) return adminCaseEdit(p.u, p.ec);
@@ -908,7 +903,7 @@
           <td data-l="งาน"><b class="mono">${esc(o.orderId)}</b></td>
           <td data-l="ผู้ใช้"><b>${esc(o.userName)}</b> <span class="muted small">ปี ${esc(o.year)}${o.rotation ? ' · ' + esc(o.rotation) : ''}</span>${o.assignee ? `<div class="muted small"><i class="fas fa-user-check"></i> ${esc(o.assignee)}</div>` : ''}</td>
           <td data-l="วิชา">${esc(o.course)} <span class="muted small">${esc(o.courseName)}</span></td>
-          <td data-l="เคส" class="num">${o.caseCount}</td><td data-l="ยอด" class="num">${Number(o.amount) || 0} บาท</td>
+          <td data-l="เคส" class="num">${o.caseCount}</td><td data-l="ยอด" class="num">${o.waived === '1' ? 'ฟรี' : (Number(o.amount) || 0) + ' บาท'}</td>
           <td data-l="สถานะ"><span class="badge ${STATUS_BADGE[o.status] || ''}">${esc(o.statusText)}</span></td>
           <td class="octa">${actBtn(o)}<i class="fas fa-chevron-right chev"></i></td></tr>`).join('')}</tbody></table></div>`
         : '<div class="card empty"><div class="ic"><i class="fas fa-mug-hot"></i></div><b>ไม่มีงาน</b></div>'}`;
@@ -1034,7 +1029,8 @@
     const incM = sum(pm, o => o.a), incP = sum(pp, o => o.a), incAll = sum(paid, o => o.a);
     const discM = sum(pm, disc), discP = sum(pp, disc);
     const freeM = pm.filter(o => isFreeP(o.p)), promoM = pm.filter(o => o.p);
-    const discFreeM = sum(promoM, disc), discOtherM = discM - discFreeM;
+    const waivedM = pm.filter(o => o.w && !o.p);   // ทีมงานให้ฟรี (ไม่คิดเงิน) — เซิร์ฟเวอร์ส่ง a = 0 มาแล้ว
+    const discFreeM = sum(promoM, disc), discWaivedM = sum(waivedM, disc), discOtherM = discM - discFreeM - discWaivedM;
     const casesM = sum(pm, o => o.n);
     const paidJobsM = pm.filter(o => o.a > 0);
     const aov = paidJobsM.length ? incM / paidJobsM.length : 0;
@@ -1138,6 +1134,7 @@
           <div class="sec-h"><h3>รายได้ & ส่วนลด</h3><span class="muted small">${ymLabel(m, true)}</span></div>
           <div class="kv"><span>มูลค่าเต็ม (ราคาปกติ)</span><b>฿${baht(incM + discM)}</b></div>
           <div class="kv"><span>ส่วนลดจากโปรโมชั่น <span class="tag blue">${promoM.length} งาน</span></span><button class="link" data-atab="promos" style="margin-left:6px">จัดการโปร</button><b class="neg">−฿${baht(discFreeM)}</b></div>
+          ${waivedM.length ? `<div class="kv"><span>ทีมงานให้ฟรี (ไม่คิดเงิน) <span class="tag gray">${waivedM.length} งาน</span></span><b class="neg">−฿${baht(discWaivedM)}</b></div>` : ''}
           <div class="kv"><span>ส่วนลดอื่น ๆ</span><b class="neg">−฿${baht(discOtherM)}</b></div>
           <div class="kv total"><span>รายได้สุทธิ</span><b>฿${baht(incM)}</b></div>
           <div class="kv"><span>ส่วนลดเทียบ ${ymLabel(prev, true)}</span><b>฿${baht(discP)} ${delta(discM, discP)}</b></div>
@@ -1487,7 +1484,7 @@
         <input type="checkbox" class="ck" data-od="${esc(o.orderId)}"${o.live ? ' disabled' : ''}>
         <span class="ubody">
           <span class="uname"><b class="mono">${esc(o.orderId)}</b><span class="badge ${STATUS_BADGE[o.status] || ''}">${esc(o.statusText)}</span></span>
-          <span class="muted small">${o.caseCount} เคส · ${Number(o.amount) || 0} บาท · ${be(o.createdAt)}</span>
+          <span class="muted small">${o.caseCount} เคส · ${o.waived === '1' ? 'ฟรี (ทีมงาน)' : (Number(o.amount) || 0) + ' บาท'} · ${be(o.createdAt)}</span>
           ${o.live ? '<span class="lockline"><i class="fas fa-lock"></i> ยังไม่จบ — เปิดงานแล้วกดยกเลิกก่อนจึงลบได้</span>' : ''}
         </span>
         <button class="btn sm light" data-open="${esc(o.orderId)}" type="button" aria-label="เปิดงาน"><i class="fas fa-arrow-up-right-from-square"></i></button></label>`;
@@ -1580,7 +1577,8 @@
         const r = await api('adminMakeCsv', { userId: uid, caseIds: pc.map(c => c.caseId), order: !!order, notify: $('#notify').checked });
         r.files.forEach((f, i) => setTimeout(() => dlCsv(f), i * 400));
         const miss = r.files.reduce((a, f) => a.concat(f.missing || []), []);
-        toast(order ? `สร้างงานแล้ว ${r.files.map(f => f.orderId).join(', ')} · โหลด CSV ${r.files.length} ไฟล์` : `โหลด CSV ${r.files.length} ไฟล์ (${pc.length} เคส)`, !!(r.skipped.length || miss.length));
+        toast(order ? `สร้างงานแล้ว ${r.files.map(f => f.orderId).join(', ')} · โหลด CSV ${r.files.length} ไฟล์` : `โหลด CSV ${r.files.length} ไฟล์ (${pc.length} เคส)${r.started && r.started.length ? ' · เริ่มกรอกงาน ' + r.started.join(', ') : ''}`, !!(r.skipped.length || miss.length));
+        if (r.started && r.started.length) Object.keys(AC).forEach(k => delete AC[k]);
         if (r.skipped.length || miss.length) alert([r.skipped.length ? 'ข้าม:\n' + r.skipped.join('\n') : '', miss.length ? 'ข้อมูลยังไม่ครบ (อยู่ใน CSV แต่ต้องเติมเอง):\n' + miss.join(', ') : ''].filter(Boolean).join('\n\n'));
         if (order) { Object.keys(AC).forEach(k => delete AC[k]); go('admin', { u: uid }, true); } else busy(btn, false);
       } catch (err) { toast(err.message, true); busy(btn, false); }
@@ -1672,19 +1670,20 @@
     const st = o.status;
     const btn = (id, cls, t) => `<button class="btn ${cls}" id="${id}">${t}</button>`;
     const stage = { pending_slip: 1, slip_review: 1, paid: 2, in_progress: 3, done: 4 }[st] || 0;
-    const free = o.promoFree || o.promo === 'free1';
+    const waived = o.waived === '1';
+    const free = waived || o.promoFree || o.promo === 'free1';
     const name = u.fullName || u.displayName || o.userId;
     const info = (ic, label, v) => v ? `<div class="od-row"><i class="fas fa-${ic}"></i><span>${label}</span><b>${v}</b></div>` : '';
     const steps = ['สั่งงาน', 'ชำระเงิน', 'กรอก', 'เสร็จ'];
     app.onclick = null;
     app.innerHTML = `
       <section class="od-hero${st === 'cancelled' ? ' off' : ''}">
-        <div class="od-top"><span class="mono">${esc(o.orderId)}</span><span class="od-st">${esc(o.statusText)}</span></div>
+        <div class="od-top"><span class="mono">${esc(o.orderId)}</span><span class="od-st">${esc(st === 'paid' ? 'ชำระแล้ว รอเริ่มกรอก' : o.statusText)}</span></div>
         <div class="od-user"><span class="uav lg">${initial(name)}</span><div><b>${esc(name)}</b><span>ปี ${esc(u.year || '—')} · รหัส ${esc(u.studentId || '—')}</span></div></div>
         <div class="od-course"><b>${esc(b.course || '')}</b> ${esc(b.courseName || '')}</div>
         <div class="od-nums">
           <div><b>${o.caseCount}</b><span>เคส</span></div>
-          <div><b>${free ? 'ฟรี' : (Number(o.amount) || 0).toLocaleString()}</b><span>${free ? esc(o.promoName || 'โปร') : o.promoName ? 'บาท · ' + esc(o.promoName) : 'บาท'}</span></div>
+          <div><b>${free ? 'ฟรี' : (Number(o.amount) || 0).toLocaleString()}</b><span>${waived ? 'ไม่คิดเงิน' : free ? esc(o.promoName || 'โปร') : o.promoName ? 'บาท · ' + esc(o.promoName) : 'บาท'}</span></div>
           <div><b>${esc(shortRange(b.rotStart, b.rotEnd))}</b><span>วันวน</span></div>
         </div>
         ${st !== 'cancelled' ? `<div class="od-track">${steps.map((t, i) => `<div class="${i < stage ? 'on' : ''}${i === stage - 1 ? ' cur' : ''}"><i></i><span>${t}</span></div>`).join('')}</div>` : ''}
@@ -1697,8 +1696,9 @@
 
       ${['slip_review', 'pending_slip', 'paid', 'in_progress'].indexOf(st) >= 0 ? `<div class="card od-act">
         ${st === 'slip_review' ? `<div class="od-act-h">ตรวจสลิปแล้วเลือก</div><div class="btns two">${btn('approve', '', '<i class="fas fa-circle-check"></i> สลิปถูกต้อง')}${btn('reject', 'danger', '<i class="fas fa-xmark"></i> ไม่ผ่าน')}</div>` : ''}
-        ${st === 'pending_slip' ? `<div class="od-act-h">รอผู้ใช้โอนเงิน</div><div class="btns">${btn('approve', 'ghost', 'อนุมัติโดยไม่มีสลิป')}</div>` : ''}
-        ${st === 'paid' ? `<div class="od-act-h">${o.assignee ? 'ผู้รับงาน ' + esc(o.assignee) : 'ยังไม่มีคนรับงาน'}</div><button class="btn block big-btn" id="claim"><i class="fas fa-hand"></i> รับงานนี้</button>` : ''}
+        ${st === 'pending_slip' ? `<div class="od-act-h">รอผู้ใช้โอนเงิน</div><div class="btns two">${btn('approve', 'ghost', 'อนุมัติโดยไม่มีสลิป')}${btn('waiveApprove', 'ghost', '<i class="fas fa-gift"></i> อนุมัติฟรี ไม่คิดเงิน')}</div>` : ''}
+        ${st === 'slip_review' ? `<div class="btns">${btn('waiveApprove', 'ghost', '<i class="fas fa-gift"></i> อนุมัติฟรี ไม่คิดเงิน (ไม่ใช้สลิปนี้)')}</div>` : ''}
+        ${st === 'paid' ? `<div class="od-act-h" id="actH"><i class="fas fa-hourglass-half"></i> รอเริ่มกรอก — กดดาวน์โหลด/คัดลอก CSV หรือแสดงบัญชี SMART = รับงานให้อัตโนมัติ</div>` : ''}
         ${st === 'in_progress' ? `<div class="od-act-h"><i class="fas fa-user-check"></i> ${esc(o.assignee || '—')} กำลังกรอก</div>` : ''}
         ${st === 'paid' || st === 'in_progress' ? `<div class="btns two">${btn('done', 'green', '<i class="fas fa-check-double"></i> กรอกเสร็จแล้ว')}${st === 'in_progress' ? btn('release', 'ghost', '<i class="fas fa-rotate-left"></i> ปล่อยงาน') : ''}</div>` : ''}
       </div>` : ''}
@@ -1709,6 +1709,8 @@
         <details class="od-steps"><summary><i class="fas fa-list-check"></i> ขั้นตอนกรอก</summary><ol class="steps"><li>เปิด Chrome profile สำหรับลูกค้า แล้ว login SMART ด้วยบัญชีด้านบน</li><li>เปิดเมนู "บันทึกผู้ป่วยใน/ผู้ป่วยนอก"</li><li>Autofill StupidMED: นำเข้า CSV, ตรวจ, รันออโต้</li><li>ตรวจในตาราง SMART ว่าครบ แล้ว logout และกด "กรอกเสร็จแล้ว"</li></ol></details></div>` : ''}
 
       <div class="card"><div class="od-h"><i class="fas fa-layer-group"></i> บล็อก</div>
+        ${info('calendar-plus', 'วันขึ้นกอง', esc(be(b.rotStart) || ''))}
+        ${info('calendar-check', 'วันลงกอง', esc(be(b.rotEnd) || ''))}
         ${info('location-dot', 'สถานที่', esc(optText(O.site, b.site) || ''))}
         ${info('stethoscope', 'Setting', esc(b.setting || ''))}
         ${info('user-doctor', 'อาจารย์', esc(b.advisor || 'ไม่ระบุ'))}
@@ -1717,6 +1719,7 @@
         ${info('receipt', 'ส่งสลิป', esc(o.slipAt || ''))}
         ${info('circle-check', 'อนุมัติโดย', esc(o.approvedBy || ''))}
         ${info('user-check', 'ผู้รับงาน', esc(o.assignee || ''))}
+        ${waived ? info('gift', 'ค่าบริการ', 'ฟรี — ไม่นับรวมยอด') : ''}
       </div>
 
       <div class="card flush"><div class="od-h pad"><i class="fas fa-notes-medical"></i> เคส <span class="count">${d.cases.length}</span></div>
@@ -1732,6 +1735,7 @@
 
       <div class="card flush od-more">
         <button class="od-li" id="toUser"><i class="fas fa-user-gear"></i><span>จัดการบล็อก/เคส/งานทั้งหมดของผู้ใช้คนนี้</span><i class="fas fa-chevron-right chev"></i></button>
+        ${['paid', 'in_progress', 'done'].indexOf(st) >= 0 ? `<button class="od-li" id="waive"><i class="fas fa-gift"></i><span>${waived ? 'ยกเลิกงานฟรี (กลับไปคิดเงินตามยอด)' : 'ทำเป็นงานฟรี ไม่คิดเงิน'}<small>${waived ? 'ยอด ' + (Number(o.amount) || 0).toLocaleString() + ' บาท จะกลับไปนับในรายได้' : 'ไม่นับยอดงานนี้ในรายได้ (ไม่แจ้งผู้ใช้)'}</small></span><i class="fas fa-chevron-right chev"></i></button>` : ''}
         ${st !== 'done' && st !== 'cancelled' ? `<button class="od-li danger" id="cancel"><i class="fas fa-ban"></i><span>ยกเลิกงาน (คืนเคสให้ผู้ใช้)</span><i class="fas fa-chevron-right chev"></i></button>` : ''}
         ${(st === 'done' || st === 'cancelled') ? `<button class="od-li" id="delOrder"><i class="fas fa-trash-can"></i><span>ลบงานนี้ออกจากรายการ</span><i class="fas fa-chevron-right chev"></i></button>` : ''}
         ${(st === 'done' || st === 'cancelled') && b.blockId ? `<button class="od-li danger" id="delBlock"><i class="fas fa-trash"></i><span>ลบบล็อก ${esc(b.course)} ของผู้ใช้ (รวมเคสทั้งหมด)<small>ลบ HN/Dx ออกจากระบบ แจ้งผู้ใช้ในแชท ประวัติงานยังอยู่</small></span><i class="fas fa-chevron-right chev"></i></button>` : ''}
@@ -1742,9 +1746,27 @@
     act('loadSlip', async () => { $('#slipBox').innerHTML = '<div class="muted">กำลังโหลด…</div>'; const src = await api('adminSlip', { orderId }); $('#slipBox').innerHTML = `<img src="${src}" alt="slip" style="margin-top:8px">`; });
     act('approve', async () => { if (st === 'pending_slip' && !confirm('อนุมัติโดยยังไม่มีสลิป?')) throw new Error('ยกเลิก'); await api('adminApprove', { orderId }); toast('อนุมัติแล้ว แจ้งผู้ใช้แล้ว'); reload(); });
     act('reject', async () => { const note = prompt('เหตุผลที่สลิปไม่ผ่าน (ส่งให้ผู้ใช้)', 'ยอดเงินไม่ตรง'); if (note == null) throw new Error('ยกเลิก'); await api('adminReject', { orderId, note }); toast('แจ้งผู้ใช้แล้ว'); reload(); });
-    act('claim', async () => { await api('adminClaim', { orderId }); toast('รับงานแล้ว'); reload(); });
-    act('release', async () => { await api('adminRelease', { orderId }); reload(); });
-    act('done', async () => { const note = prompt('ปิดงาน — หมายเหตุถึงผู้ใช้ (เว้นว่างได้)', ''); if (note == null) throw new Error('ยกเลิก'); await api('adminDone', { orderId, note }); toast('ปิดงานแล้ว ลบบัญชีแล้ว'); reload(); });
+    act('waiveApprove', async () => {
+      if (!confirm(`อนุมัติงาน ${o.orderId} แบบฟรี?\n• ไม่ต้องโอน เข้าคิวกรอกทันที (แจ้งผู้ใช้ในแชท)\n• ไม่นับยอดงานนี้ในรายได้`)) throw new Error('ยกเลิก');
+      await api('adminWaive', { orderId, on: true }); toast('อนุมัติฟรีแล้ว แจ้งผู้ใช้แล้ว'); reload();
+    });
+    act('waive', async () => {
+      if (!confirm(waived ? `ยกเลิกงานฟรี ${o.orderId}? ยอด ${(Number(o.amount) || 0).toLocaleString()} บาทจะกลับไปนับในรายได้` : `ทำงาน ${o.orderId} เป็นงานฟรี ไม่คิดเงิน?\nยอดงานนี้จะไม่ถูกนับรวมในรายได้`)) throw new Error('ยกเลิก');
+      await api('adminWaive', { orderId, on: !waived }); toast(waived ? 'กลับไปคิดเงินแล้ว' : 'ทำเป็นงานฟรีแล้ว'); reload();
+    });
+    // เริ่มกรอก (ดาวน์โหลด/คัดลอก CSV / แสดงบัญชี) = รับงานอัตโนมัติ
+    let seen = d.cases.map(c => c.caseId);
+    const started = r => {
+      if (r && r.caseIds) seen = r.caseIds;
+      if (r && r.started) {
+        toast('เริ่มกรอกแล้ว — รับงานให้อัตโนมัติ');
+        Object.keys(AC).forEach(k => delete AC[k]);
+        const h = $('#actH'); if (h) h.innerHTML = `<i class="fas fa-user-check"></i> ${esc(S.me.lineName || 'คุณ')} กำลังกรอก`;
+        const t = $('.od-st'); if (t) t.textContent = ST_TH.in_progress;
+      }
+    };
+    act('release', async () => { if (!confirm(`ปล่อยงาน ${o.orderId} กลับไปรอเริ่มกรอก?\n(ใช้เมื่อยังไม่ได้เริ่มกรอกจริง — ผู้ใช้สั่งเคสเพิ่มจะรวมเข้างานนี้ได้อีก)`)) throw new Error('ยกเลิก'); await api('adminRelease', { orderId }); reload(); });
+    act('done', async () => { const note = prompt('ปิดงาน — หมายเหตุถึงผู้ใช้ (เว้นว่างได้)', ''); if (note == null) throw new Error('ยกเลิก'); await api('adminDone', { orderId, note, seen }); toast('ปิดงานแล้ว'); reload(); });
     act('delBlock', async () => {
       if (!confirm(`ลบบล็อก ${b.course} ${b.courseName || ''} ของ ${u.fullName || u.displayName || ''} และเคสทั้งหมด?\nลบแล้วกู้คืนไม่ได้`)) throw new Error('ยกเลิก');
       const r = await api('adminDeleteBlock', { blockId: b.blockId });
@@ -1758,13 +1780,22 @@
     });
     act('cancel', async () => { const note = prompt('เหตุผลที่ยกเลิก (ส่งให้ผู้ใช้)', ''); if (note == null) throw new Error('ยกเลิก'); await api('adminCancel', { orderId, note }); toast('ยกเลิกแล้ว'); reload(); });
     act('dl', async () => {
-      const url = URL.createObjectURL(new Blob([d.csv], { type: 'text/csv;charset=utf-8' }));
-      const a = document.createElement('a'); a.href = url; a.download = d.csvName; document.body.appendChild(a); a.click(); a.remove();
+      const r = await api('adminStart', { orderId });   // CSV ล่าสุด (เผื่อมีเคสรวมเข้ามาหลังเปิดหน้า)
+      const url = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv;charset=utf-8' }));
+      const a = document.createElement('a'); a.href = url; a.download = r.csvName; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000); $('#dl').disabled = false;
+      started(r); if (r.csv !== d.csv) toast(`งานนี้มีเคสเปลี่ยนไป (ตอนนี้ ${r.caseIds.length} เคส) — โหลดหน้าใหม่เพื่อดูรายการ`, true);
     });
-    act('copy', async () => { await navigator.clipboard.writeText(d.csv.replace(/^﻿/, '')); toast('คัดลอกแล้ว'); $('#copy').disabled = false; });
+    act('copy', async () => {
+      await navigator.clipboard.writeText(d.csv.replace(/^﻿/, ''));   // คัดลอกก่อน (ต้องอยู่ในจังหวะกดปุ่ม)
+      const r = await api('adminStart', { orderId });
+      if (r.csv !== d.csv) { try { await navigator.clipboard.writeText(r.csv.replace(/^﻿/, '')); } catch (e) {} toast(`งานนี้มีเคสเปลี่ยนไป (ตอนนี้ ${r.caseIds.length} เคส) — คัดลอกชุดใหม่แล้ว โหลดหน้าใหม่เพื่อดูรายการ`, true); }
+      else toast('คัดลอกแล้ว');
+      started(r); $('#copy').disabled = false;
+    });
     act('cred', async () => {
       const c = await api('adminCred', { orderId });
+      started(c);
       $('#credBox').innerHTML = `<div class="cred"><div class="lbl">Username</div><div class="between" style="align-items:center"><span class="mono">${esc(c.smartUser)}</span><button class="btn sm light" data-cp="u"><i class="fas fa-copy"></i></button></div>
         <div class="lbl" style="margin-top:10px">Password</div><div class="between" style="align-items:center"><span class="mono">${esc(c.smartPass)}</span><button class="btn sm light" data-cp="p"><i class="fas fa-copy"></i></button></div></div>`;
       $('#credBox').onclick = async e => { const t = e.target.closest('[data-cp]'); if (t) { await navigator.clipboard.writeText(t.dataset.cp === 'u' ? c.smartUser : c.smartPass); toast('คัดลอกแล้ว'); } };
