@@ -846,3 +846,13 @@ details.past { margin-top: 18px; }
 /* หน้าชำระเงิน: รูป QR เดียวกับที่ส่งใน LINE (4 ธ.ค.) */
 .qr-img { margin: 14px auto 4px; max-width: 340px; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 18px rgba(45, 65, 70, .14); }
 .qr-img img { display: block; width: 100%; height: auto; -webkit-touch-callout: default; }
+
+/* v=17 (5 ธ.ค.) log book / EPA รายเคส + เช็กเคสก่อนสั่งกรอก */
+.lbrow { gap: 16px; flex-wrap: wrap; }
+.lbrow .check { flex: 0 0 auto; margin: 4px 0 0; }
+.chkbox { margin: 10px 0 0; }
+.olist { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.orow { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line, #e3e9e7); border-radius: 10px; color: inherit; text-decoration: none; background: #fff; }
+.orow:active { background: #f4f8f7; }
+.orow-t { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-weight: 600; }
+.orow-dx { font-size: 14px; }

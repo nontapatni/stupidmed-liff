@@ -8,6 +8,10 @@
 
   // ------------------------------------------------------------ helpers
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // log book / EPA ของเคส: เคสระบุเอง ('1'/'0') ไม่งั้นใช้ค่าบล็อก — บล็อกว่าง = เก็บ log book, ไม่เก็บ EPA (Pai 5 ธ.ค.)
+  const lbOf = (c, b) => c && (c.logBook === '1' || c.logBook === '0') ? c.logBook : (b && b.logBook === '0' ? '0' : '1');
+  const epaOf = (c, b) => c && (c.epa === '1' || c.epa === '0') ? c.epa : (b && b.epa === '1' ? '1' : '0');
+  const lbTags = (c, b) => (lbOf(c, b) === '0' ? '<span class="tag gray">ไม่เก็บ log book</span>' : '') + (epaOf(c, b) === '1' ? '<span class="tag gray">เก็บ EPA</span>' : '');
   const TH_M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   const be = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${+m[3]} ${TH_M[+m[2] - 1]} ${String(+m[1] + 543).slice(2)}` : '—'; };
   /** ช่วงวันแบบสั้น: เดือนเดียวกัน → "3–28 พ.ย. 69" */
@@ -423,6 +427,7 @@
     if (p.id && !b) throw new Error('ไม่พบบล็อก');
     $('#title').textContent = b ? 'แก้บล็อก' : 'สร้างบล็อก';
     const v = Object.assign({ course: '', courseName: '', rotStart: '', rotEnd: '', site: 'ONG', setting: '', category: '', complexity: 'Average', advisor: '', detail: '-', logBook: '1', epa: '0' }, b || {});   // บล็อกใหม่ติ๊ก log book ไว้ก่อน
+    if (v.logBook !== '0') v.logBook = '1';   // ว่าง = เก็บ log book (ค่าเริ่ม — Pai 5 ธ.ค.)
     const yr = S.me.user.year, courses = S.me.courses;
     // ศศ511/อย511 (ปฏิบัติการทางคลินิก) ขึ้นก่อน ศศ501/อย501 (ทฤษฎี) เสมอ
     const PREF = { 'ศศ511': 'ศศ501', 'อย511': 'อย501' };
@@ -456,6 +461,7 @@
       <label>รายละเอียด (default)</label><input id="detail" value="${esc(v.detail)}">
       <label class="check"><input type="checkbox" id="logBook"${v.logBook === '1' ? ' checked' : ''}> เก็บ log book</label>
       <label class="check"><input type="checkbox" id="epa"${v.epa === '1' ? ' checked' : ''}> เก็บ EPA</label>
+      <div class="hint">ค่าเริ่มของทุกเคส — เปลี่ยนเป็นรายเคสได้ในหน้าแก้เคส</div>
     </div>
     ${b ? `<button class="btn ghost block" id="arch"><i class="fas fa-box-archive"></i> ${b.archived === '1' ? 'นำบล็อกกลับมาใช้' : 'เก็บบล็อกนี้ (จบ rotation แล้ว)'}</button>
       <button class="btn danger block" id="delBlock"><i class="fas fa-trash"></i> ลบบล็อกนี้และเคสทั้งหมด</button>` : ''}`;
@@ -525,9 +531,9 @@
     $('#title').textContent = editing ? 'แก้เคส' : (draft ? 'ตรวจเคสจากรูป' : 'เพิ่มเคส');
     const locked = editing && editing.status !== 'open';
     let blockId = editing ? editing.blockId : draft && blockById(draft.blockId) ? draft.blockId : (p.block && blockById(p.block) ? p.block : (blockById(store.get('lastBlock')) && blockById(store.get('lastBlock')).archived !== '1' ? store.get('lastBlock') : blocks[0].blockId));
-    const v = Object.assign({ ptType: store.get('lastPt', 'ผู้ป่วยใน'), hn: '', careStart: '', careEnd: '', diagnosis: '', icd10: '', diseaseGroup: '', detail: '', advisor: '', setting: '', category: '', complexity: '' }, editing || draft || {});
+    const v = Object.assign({ ptType: store.get('lastPt', 'ผู้ป่วยใน'), hn: '', careStart: '', careEnd: '', diagnosis: '', icd10: '', diseaseGroup: '', detail: '', advisor: '', setting: '', category: '', complexity: '', logBook: '', epa: '' }, editing || draft || {});
     if (draft && !draft.ptType) v.ptType = store.get('lastPt', 'ผู้ป่วยใน');
-    let icdAuto = false, dgAuto = !v.diseaseGroup, ptType = v.ptType;
+    let icdAuto = false, dgAuto = !v.diseaseGroup, ptType = v.ptType, lbTouched = false;
     const blockList = editing && !blocks.some(b => b.blockId === blockId) ? blocks.concat([blockById(blockId)]) : blocks;
 
     app.onclick = null;
@@ -551,6 +557,9 @@
         <div class="hint">ICD-10 ที่ระบบแนะนำเป็นแค่คำแนะนำ ตรวจก่อนบันทึกเสมอ</div>
         <label>รายละเอียด</label><textarea id="detail" style="min-height:50px">${esc(v.detail)}</textarea>
         <label>อาจารย์</label><input id="advisor" list="advisorList" value="${esc(v.advisor)}" autocomplete="off">
+        <label>Log book / EPA</label>
+        <div class="row lbrow"><label class="check"><input type="checkbox" id="lb"> เก็บ log book</label><label class="check"><input type="checkbox" id="epaC"> เก็บ EPA</label></div>
+        <div class="hint" id="lbHint"></div>
         <details ${v.setting || v.category || v.complexity ? 'open' : ''}><summary>Setting / Category / Complexity (ถ้าต่างจากบล็อก)</summary>
           <label>Clinical setting</label><select id="setting"></select>
           <div class="row"><div><label>Category</label><select id="category"></select></div><div><label>Complexity</label><select id="complexity"></select></div></div>
@@ -568,12 +577,15 @@
       $('#setting').innerHTML = options(O.setting, v.setting, `(ใช้ค่าบล็อก: ${b.setting || '—'})`);
       $('#category').innerHTML = options(O.category, v.category, `(ใช้ค่าบล็อก: ${optText(O.category, b.category) || '—'})`);
       $('#complexity').innerHTML = options(O.complexity, v.complexity, `(ใช้ค่าบล็อก: ${b.complexity || '—'})`);
+      if (!lbTouched) { $('#lb').checked = lbOf(v, b) === '1'; $('#epaC').checked = epaOf(v, b) === '1'; }
+      $('#lbHint').textContent = `ค่าเริ่มของบล็อก: log book ${lbOf(null, b) === '1' ? 'เก็บ' : 'ไม่เก็บ'} · EPA ${epaOf(null, b) === '1' ? 'เก็บ' : 'ไม่เก็บ'} — ติ๊กเปลี่ยนเฉพาะเคสนี้ได้`;
       refreshMissing();
     }
     function current() {
       return { caseId: editing ? editing.caseId : '', blockId: $('#block').value, ptType, hn: $('#hn').value.trim(), careStart: $('#careStart').value, careEnd: $('#careEnd').value,
         diagnosis: $('#dx').value.trim(), icd10: $('#icd').value.trim().toUpperCase(), diseaseGroup: $('#dg').value, detail: $('#detail').value.trim(),
-        advisor: $('#advisor').value.trim(), setting: $('#setting').value, category: $('#category').value, complexity: $('#complexity').value };
+        advisor: $('#advisor').value.trim(), setting: $('#setting').value, category: $('#category').value, complexity: $('#complexity').value,
+        logBook: $('#lb').checked ? '1' : '0', epa: $('#epaC').checked ? '1' : '0' };
     }
     function refreshMissing() {
       const m = missing(current(), blk());
@@ -593,6 +605,7 @@
       if (!list.length && icdAuto) setIcd('', false);
     }
     $('#block').onchange = () => { v.setting = v.category = v.complexity = ''; syncBlock(); };
+    $('#lb').onchange = $('#epaC').onchange = () => { lbTouched = true; };
     $('#pt').onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       ptType = b.dataset.v; [...$('#pt').children].forEach(x => x.classList.toggle('on', x === b));
@@ -633,6 +646,7 @@
         if (again) {
           ['hn', 'dx', 'icd', 'detail', 'advisor'].forEach(id => { $('#' + id).value = ''; $('#' + id).classList.remove('auto', 'bad'); });
           $('#dg').value = ''; $('#dg').classList.remove('auto'); $('#sug').innerHTML = ''; icdAuto = false; dgAuto = true;
+          lbTouched = false; v.logBook = v.epa = ''; $('#lb').checked = lbOf(null, blk()) === '1'; $('#epaC').checked = epaOf(null, blk()) === '1';
           window.scrollTo(0, 0); $('#hn').focus(); refreshMissing();
         } else history.back();
       } catch (err) {
@@ -665,7 +679,7 @@
       return `<button class="crow ${k}" data-id="${c.caseId}"><span class="crow-b">
         <span class="crow-top">${c.hn ? `<span class="hn mono">HN ${esc(c.hn)}</span>` : '<span class="hn none">ไม่มี HN</span>'}${pt(c)}<span class="muted small num">${range(c.careStart, c.careEnd)}</span></span>
         <b class="crow-dx${c.diagnosis ? '' : ' none'}">${esc(c.diagnosis || 'ยังไม่มี Diagnosis')}</b>
-        <span class="chips">${c.icd10 ? `<code class="mono pill">${esc(c.icd10)}</code>` : ''}${c.advisor ? `<span class="tag gray">${esc(c.advisor)}</span>` : ''}</span>
+        <span class="chips">${c.icd10 ? `<code class="mono pill">${esc(c.icd10)}</code>` : ''}${c.advisor ? `<span class="tag gray">${esc(c.advisor)}</span>` : ''}${lbTags(c, blockById(c.blockId))}</span>
         ${k === 'bad' ? `<span class="miss"><i class="fas fa-triangle-exclamation"></i>ขาด: ${esc(c.missing.join(', '))}</span>` : ''}</span>${badge}</button>`;
     }
     function draw() {
@@ -737,8 +751,12 @@
       const ready = open.filter(c => !c.missing.length), notReady = open.filter(c => c.missing.length);
       $('#sum').innerHTML = `<div class="muted small" style="margin-top:6px">${range(b.rotStart, b.rotEnd)} · ${esc(optText(O.site, b.site))}</div>
         <div id="qbox">${ready.length ? '<div class="muted small qload"><i class="fas fa-circle-notch spin"></i> กำลังคำนวณยอด</div>' : ''}</div>
+        ${ready.length ? `<div class="box warnbox chkbox"><i class="fas fa-triangle-exclamation"></i><div><b>เช็กรายละเอียดเคสก่อนยืนยัน</b><br><span class="small">ดู HN วันที่ Dx IPD/OPD และ log book / EPA ให้ถูกต้อง — ยืนยันแล้วจะแก้ไขเคสเองไม่ได้ (ต้องติดต่อทีมงาน) แตะเคสเพื่อแก้</span></div></div>` : ''}
         <div class="list-item"><b>${ready.length} เคสที่ครบ</b> จะถูกส่งกรอก<span id="qamt"></span>
-          <div class="muted small">${ready.map(c => 'HN ' + esc(c.hn)).join(', ') || '—'}</div></div>
+          ${ready.length ? `<div class="olist">${ready.slice().sort((a, x) => (a.careStart || '').localeCompare(x.careStart || '')).map(c => `<a href="#" class="orow" data-case="${c.caseId}">
+            <span class="orow-t"><span class="mono">HN ${esc(c.hn)}</span>${c.ptType === 'ผู้ป่วยนอก' ? '<span class="tag opd">OPD</span>' : '<span class="tag ipd">IPD</span>'}<span class="muted small num">${range(c.careStart, c.careEnd)}</span></span>
+            <span class="orow-dx">${esc(c.diagnosis || '—')}${c.icd10 ? ` <code class="mono pill">${esc(c.icd10)}</code>` : ''}</span>
+            <span class="small muted">log book ${lbOf(c, b) === '1' ? '✓' : '✗'} · EPA ${epaOf(c, b) === '1' ? '✓' : '✗'}${c.advisor || b.advisor ? ' · ' + esc(c.advisor || b.advisor) : ''}</span></a>`).join('')}</div>` : '<div class="muted small">—</div>'}</div>
         ${notReady.length ? `<div class="list-item"><span class="badge warn">ยังไม่ครบ ${notReady.length} เคส</span> <span class="muted small">— ไม่ถูกส่งรอบนี้</span>
           ${notReady.map(c => `<div class="miss">HN ${esc(c.hn)}: ขาด ${esc(c.missing.join(', '))}</div>`).join('')}</div>` : ''}`;
       $('#go').disabled = true;
@@ -797,10 +815,14 @@
     drawCode();
     sum();
     $('#bsel').onchange = () => { bid = $('#bsel').value; sum(); };
-    $('#sum').onclick = e => { const t = e.target.closest('[data-pay]'); if (t) { e.preventDefault(); go('order', { o: t.dataset.pay }); } };
+    $('#sum').onclick = e => {
+      const t = e.target.closest('[data-pay]'); if (t) { e.preventDefault(); return go('order', { o: t.dataset.pay }); }
+      const k = e.target.closest('[data-case]'); if (k) { e.preventDefault(); go('case', { id: k.dataset.case }); }
+    };
     $('#smartBox').onclick = e => { if (e.target.closest('[data-acc]')) go('register', { smart: 1, back: 'order', block: bid }); };
     $('#go').onclick = async e => {
       if (!smartHas) return go('register', { smart: 1, back: 'order', block: bid });
+      if (!confirm('ตรวจรายละเอียดเคสถูกต้องแล้วใช่ไหม?\n(HN วันที่ Dx IPD/OPD log book / EPA)\n\nยืนยันแล้วจะแก้ไขเคสเองไม่ได้')) return;
       busy(e.target, true);
       try {
         const r = await api('createOrder', { blockId: bid });
@@ -1640,6 +1662,8 @@
         <label>Clinical setting</label><select id="setting">${options(O.setting, c.setting, '(ใช้ค่าบล็อก)')}</select>
         <div class="row"><div><label>Category</label><select id="category">${options(O.category, c.category, '(ใช้ค่าบล็อก)')}</select></div>
           <div><label>Complexity</label><select id="complexity">${options(O.complexity, c.complexity, '(ใช้ค่าบล็อก)')}</select></div></div>
+        <label>Log book / EPA</label>
+        <div class="row lbrow"><label class="check"><input type="checkbox" id="lb"${lbOf(c, d.blocks.find(b => b.blockId === c.blockId)) === '1' ? ' checked' : ''}> เก็บ log book</label><label class="check"><input type="checkbox" id="epaC"${epaOf(c, d.blocks.find(b => b.blockId === c.blockId)) === '1' ? ' checked' : ''}> เก็บ EPA</label></div>
         ${open && c.missing && c.missing.length ? `<div class="miss" style="margin-top:10px">ขาด: ${esc(c.missing.join(', '))}</div>` : ''}
       </div>
       <label class="unotify" style="margin:2px 4px"><input type="checkbox" id="notify" class="ck"> แจ้งผู้ใช้ในแชทว่าทีมงานแก้เคสนี้</label>
@@ -1658,7 +1682,8 @@
         const r = await api('adminSaveCase', { userId: uid, notify: $('#notify').checked, case: {
           caseId, blockId: $('#block').value, ptType: pt, hn: $('#hn').value.trim(), careStart: $('#careStart').value, careEnd: $('#careEnd').value,
           diagnosis: $('#dx').value.trim(), icd10: $('#icd').value.trim(), diseaseGroup: $('#dg').value, detail: $('#detail').value.trim(),
-          advisor: $('#advisor').value.trim(), setting: $('#setting').value, category: $('#category').value, complexity: $('#complexity').value } });
+          advisor: $('#advisor').value.trim(), setting: $('#setting').value, category: $('#category').value, complexity: $('#complexity').value,
+          logBook: $('#lb').checked ? '1' : '0', epa: $('#epaC').checked ? '1' : '0' } });
         Object.keys(AC).forEach(k => delete AC[k]);
         toast(r.changed.length ? 'บันทึกแล้ว · แก้ ' + r.changed.join(', ') : 'ไม่มีอะไรเปลี่ยน');
         go('admin', { u: uid }, true);
