@@ -16,6 +16,11 @@
   const be = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${+m[3]} ${TH_M[+m[2] - 1]} ${String(+m[1] + 543).slice(2)}` : '—'; };
   /** ช่วงวันแบบสั้น: เดือนเดียวกัน → "3–28 พ.ย. 69" */
   const shortRange = (a, b) => { const x = String(a || '').split('-'), y = String(b || '').split('-'); if (x.length === 3 && y.length === 3 && x[0] === y[0] && x[1] === y[1]) return `${+x[2]}–${+y[2]} ${TH_M[+x[1] - 1]} ${String(+x[0] + 543).slice(2)}`; return range(a, b); };
+  /** วันเวลาแบบสั้น: "2026-12-10 14:05:33" → "10 ธ.ค. 69 14:05" */
+  const beT = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/); return m ? `${be(s)} ${m[4]}:${m[5]}` : (s ? be(s) : ''); };
+  /** ชื่ออาจารย์ของเคส (ของเคส ไม่มีใช้ของบล็อก — ตรงกับที่กรอก SMART) ตัดคำนำหน้า (Pai 10 ธ.ค.) */
+  const advOf = (c, b) => { const a = String((c && c.advisor) || (b && b.advisor) || '').trim(); return a.replace(/^\s*(?:(?:ศ|รศ|ผศ|อ|อจ|นพ|พญ|ทพ|ทพญ|ภก|ภญ|ดร|น\.ส)\.\s*|อ\s+|(?:อาจารย์|คุณ|นางสาว|นาง|นาย|dr\.?|prof\.?)\s*)+/i, '').trim() || a; };
+  const advTag = (c, b) => { const a = advOf(c, b); return a ? `<span class="tag gray"><i class="fas fa-user-doctor"></i> อ.${esc(a)}</span>` : ''; };
   const range = (a, b) => (a && b && a !== b) ? `${be(a)} – ${be(b)}` : be(a || b);
   const optText = (list, v) => { const o = (list || []).find(x => x.value === v); return o ? o.text : (v || ''); };
   const options = (list, sel, blank) => (blank != null ? `<option value="">${esc(blank)}</option>` : '') +
@@ -674,12 +679,12 @@
     function row(c) {
       const k = kind(c);
       if (k === 'filled') return `<button class="crow filled" data-id="${c.caseId}"><span class="crow-ok"><i class="fas fa-check"></i></span>
-        <span class="crow-b"><b>${esc(c.diagnosis || '—')}</b><span class="muted small num">HN ${esc(c.hn)} · ${esc(c.icd10 || '')} · ${range(c.careStart, c.careEnd)}</span></span></button>`;
+        <span class="crow-b"><b>${esc(c.diagnosis || '—')}</b><span class="muted small num">HN ${esc(c.hn)} · ${esc(c.icd10 || '')} · ${range(c.careStart, c.careEnd)}${advOf(c, blockById(c.blockId)) ? ' · อ.' + esc(advOf(c, blockById(c.blockId))) : ''}</span></span></button>`;
       const badge = k === 'ordered' ? '<span class="badge warn">สั่งแล้ว</span>' : k === 'bad' ? `<span class="badge bad">ขาด ${c.missing.length}</span>` : '<span class="badge ok">ครบ</span>';
       return `<button class="crow ${k}" data-id="${c.caseId}"><span class="crow-b">
         <span class="crow-top">${c.hn ? `<span class="hn mono">HN ${esc(c.hn)}</span>` : '<span class="hn none">ไม่มี HN</span>'}${pt(c)}<span class="muted small num">${range(c.careStart, c.careEnd)}</span></span>
         <b class="crow-dx${c.diagnosis ? '' : ' none'}">${esc(c.diagnosis || 'ยังไม่มี Diagnosis')}</b>
-        <span class="chips">${c.icd10 ? `<code class="mono pill">${esc(c.icd10)}</code>` : ''}${c.advisor ? `<span class="tag gray">${esc(c.advisor)}</span>` : ''}${lbTags(c, blockById(c.blockId))}</span>
+        <span class="chips">${c.icd10 ? `<code class="mono pill">${esc(c.icd10)}</code>` : ''}${advTag(c, blockById(c.blockId))}${lbTags(c, blockById(c.blockId))}</span>
         ${k === 'bad' ? `<span class="miss"><i class="fas fa-triangle-exclamation"></i>ขาด: ${esc(c.missing.join(', '))}</span>` : ''}</span>${badge}</button>`;
     }
     function draw() {
@@ -922,7 +927,7 @@
       <div class="filters">${ADMIN_FILTERS.map(([k, t]) => `<button class="chip${k === f ? ' on' : ''}" data-f="${k}">${t}</button>`).join('')}</div>
       ${list.length ? `<div class="card flush"><table class="otable"><thead><tr><th>งาน</th><th>ผู้ใช้</th><th>วิชา</th><th>เคส</th><th>ยอด</th><th>สถานะ</th><th></th></tr></thead><tbody>
         ${list.map(o => `<tr class="${o.status === 'slip_review' ? 'hl' : ''}" data-o="${esc(o.orderId)}" tabindex="0">
-          <td data-l="งาน"><b class="mono">${esc(o.orderId)}</b></td>
+          <td data-l="งาน"><b class="mono">${esc(o.orderId)}</b><div class="muted small num"><i class="fas fa-inbox"></i> เข้า ${esc(beT(o.createdAt) || '—')}</div>${o.claimedAt ? `<div class="muted small num"><i class="fas fa-hand"></i> รับ ${esc(beT(o.claimedAt))}</div>` : ''}</td>
           <td data-l="ผู้ใช้"><b>${esc(o.userName)}</b>${lineTag(o.lineName, o.userName)} <span class="muted small">ปี ${esc(o.year)}${o.rotation ? ' · ' + esc(o.rotation) : ''}</span>${o.assignee ? `<div class="muted small"><i class="fas fa-user-check"></i> ${esc(o.assignee)}</div>` : ''}</td>
           <td data-l="วิชา">${esc(o.course)} <span class="muted small">${esc(o.courseName)}</span></td>
           <td data-l="เคส" class="num">${o.caseCount}</td><td data-l="ยอด" class="num">${o.waived === '1' ? 'ฟรี' : (Number(o.amount) || 0) + ' บาท'}</td>
@@ -1743,10 +1748,12 @@
         ${info('stethoscope', 'Setting', esc(b.setting || ''))}
         ${info('user-doctor', 'อาจารย์', esc(b.advisor || 'ไม่ระบุ'))}
         ${info('book', 'Log book / EPA', (b.logBook === '1' ? 'เก็บ' : 'ไม่เก็บ') + ' / ' + (b.epa === '1' ? 'เก็บ' : 'ไม่เก็บ'))}
-        ${info('clock', 'สร้างงาน', esc(o.createdAt || ''))}
-        ${info('receipt', 'ส่งสลิป', esc(o.slipAt || ''))}
-        ${info('circle-check', 'อนุมัติโดย', esc(o.approvedBy || ''))}
+        ${info('inbox', 'งานเข้า', esc(beT(o.createdAt)))}
+        ${info('receipt', 'ส่งสลิป', esc(beT(o.slipAt)))}
+        ${info('circle-check', 'อนุมัติโดย', esc((o.approvedBy || '') + (o.approvedAt ? ' · ' + beT(o.approvedAt) : '')))}
+        ${info('hand', 'กดรับงาน', esc(beT(o.claimedAt)))}
         ${info('user-check', 'ผู้รับงาน', esc(o.assignee || ''))}
+        ${info('flag-checkered', 'กรอกเสร็จ', esc(beT(o.doneAt)))}
         ${waived ? info('gift', 'ค่าบริการ', 'ฟรี — ไม่นับรวมยอด') : ''}
       </div>
 
